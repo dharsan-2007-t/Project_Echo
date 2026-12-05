@@ -1,0 +1,714 @@
+{
+  "version": "1.0",
+  "organization": "NovaPay",
+  "memories": [
+    {
+      "id": "mem-01",
+      "doc_id": "01-beacon-api-v1-rest-polling-adr.md",
+      "title": "Project Beacon: API v1 REST Polling ADR",
+      "date": "2025-02-14",
+      "project": "Project Beacon",
+      "author": "Maya Chen",
+      "doc_type": "ADR",
+      "role_visibility": [
+        "Engineering",
+        "Architecture",
+        "Product"
+      ],
+      "summary": "Adopted REST short-polling at /v1/events/poll every 5 seconds for merchant transaction status updates in Project Beacon. Selected for rapid initial delivery and compatibility with standard HTTP/1.1 load balancers.",
+      "key_decisions": [
+        "Use GET /v1/events/poll with a 5-second client polling interval for transaction updates.",
+        "Keep merchant dashboard stateless without persistent socket infrastructure in v1."
+      ],
+      "lessons_learned": [
+        "Short-polling at 5s intervals created unnecessary read load during high-volume payout windows."
+      ],
+      "entities": {
+        "projects": [
+          "Project Beacon"
+        ],
+        "systems": [
+          "Merchant Dashboard",
+          "Beacon Events API"
+        ],
+        "technologies": [
+          "REST",
+          "HTTP/1.1",
+          "JSON"
+        ],
+        "policies": [],
+        "people": [
+          "Maya Chen"
+        ]
+      },
+      "tags": [
+        "beacon",
+        "rest",
+        "polling",
+        "realtime",
+        "api-v1",
+        "adr"
+      ],
+      "raw_text": "# ADR-001: Project Beacon API v1 REST Polling Architecture\n\n- **Document ID:** 01-beacon-api-v1-rest-polling-adr\n- **Date:** 2025-02-14\n- **Project:** Project Beacon\n- **Author:** Maya Chen (Staff Backend Engineer)\n- **Status:** Accepted (Historical Baseline)\n\n## Context\nNovaPay's Merchant Dashboard in Project Beacon needs near-real-time updates when settlements, refunds, and chargebacks transition state. For our Q1 2025 launch, we need a low-complexity transport that works behind legacy merchant proxies and standard AWS ALB listeners.\n\n## Decision\nWe will implement **REST short-polling** via `GET /v1/events/poll?cursor=<id>` with a default client interval of **5 seconds**.\n\n- Responses return up to 50 delta events in JSON format.\n- No persistent connection state is maintained on API nodes.\n- Rate limits are set to 20 requests/minute per merchant session.\n\n## Consequences\n- Fast time-to-market for Beacon v1.\n- Known tradeoff: 5-second worst-case latency and elevated idle HTTP traffic as merchant concurrency grows past 5,000 active tabs.\n",
+      "lifecycle_status": "SUPERSEDED",
+      "superseded_by": "mem-02",
+      "conflicts_with": [],
+      "relationship": {
+        "status": "NEW",
+        "target_id": null,
+        "target_title": null,
+        "explanation": "Initial baseline ADR for Project Beacon real-time event delivery.",
+        "severity": "none"
+      },
+      "ingested_at": "2025-02-14T10:00:00Z"
+    },
+    {
+      "id": "mem-02",
+      "doc_id": "02-beacon-websockets-migration-rfc.md",
+      "title": "Project Beacon: WebSockets Migration RFC",
+      "date": "2025-07-10",
+      "project": "Project Beacon",
+      "author": "Maya Chen",
+      "doc_type": "RFC",
+      "role_visibility": [
+        "Engineering",
+        "Architecture",
+        "DevOps"
+      ],
+      "summary": "Replaced REST short-polling with persistent WebSockets (wss://api.novapay.io/ws) to eliminate polling overhead and deliver sub-second merchant notifications. Supersedes the v1 REST Polling ADR.",
+      "key_decisions": [
+        "Deprecate GET /v1/events/poll and migrate Merchant Dashboard to WebSockets (wss://api.novapay.io/ws).",
+        "Maintain sticky sessions and Redis Pub/Sub fan-out across Beacon gateway pods."
+      ],
+      "lessons_learned": [
+        "Bidirectional WebSockets reduced API QPS by 68%, though stateful connection draining added complexity during rolling deploys."
+      ],
+      "entities": {
+        "projects": [
+          "Project Beacon"
+        ],
+        "systems": [
+          "Merchant Dashboard",
+          "Beacon Gateway"
+        ],
+        "technologies": [
+          "WebSockets",
+          "Redis Pub/Sub",
+          "AWS ALB"
+        ],
+        "policies": [],
+        "people": [
+          "Maya Chen"
+        ]
+      },
+      "tags": [
+        "beacon",
+        "websockets",
+        "realtime",
+        "migration",
+        "rfc",
+        "redis-pubsub"
+      ],
+      "raw_text": "# RFC-014: Project Beacon Migration from REST Polling to WebSockets\n\n- **Document ID:** 02-beacon-websockets-migration-rfc\n- **Date:** 2025-07-10\n- **Project:** Project Beacon\n- **Author:** Maya Chen (Staff Backend Engineer)\n- **Supersedes:** 01-beacon-api-v1-rest-polling-adr (2025-02-14)\n\n## Context\nREST short-polling every 5 seconds generated over 42% wasted read queries on the Beacon ledger replica during peak settlement hours, and merchants requested instant (<500ms) payout confirmations.\n\n## Decision\nProject Beacon will **deprecate REST polling (`GET /v1/events/poll`)** and migrate to **WebSockets** at `wss://api.novapay.io/ws`.\n\n- Gateway pods subscribe to Redis Pub/Sub channels keyed by `merchant_id`.\n- Clients authenticate via short-lived JWT during the WebSocket upgrade handshake.\n- Heartbeat ping/pong frames run every 25 seconds.\n\n## Tradeoffs Observed\n- Eliminated polling waste and dropped median event latency from 2.6s to 180ms.\n- Requires stateful connection management during Kubernetes rolling restarts.\n",
+      "lifecycle_status": "SUPERSEDED",
+      "superseded_by": "mem-03",
+      "conflicts_with": [],
+      "relationship": {
+        "status": "SUPERSEDES",
+        "target_id": "mem-01",
+        "target_title": "Project Beacon: API v1 REST Polling ADR",
+        "explanation": "Replaces REST short-polling (/v1/events/poll) with persistent WebSocket streaming.",
+        "severity": "medium"
+      },
+      "ingested_at": "2025-07-10T10:00:00Z"
+    },
+    {
+      "id": "mem-03",
+      "doc_id": "03-beacon-sse-architecture-decision.md",
+      "title": "Project Beacon: Server-Sent Events (SSE) Architecture Decision",
+      "date": "2026-01-22",
+      "project": "Project Beacon",
+      "author": "Elena Rostova",
+      "doc_type": "ADR",
+      "role_visibility": [
+        "Engineering",
+        "Architecture",
+        "DevOps",
+        "Product"
+      ],
+      "summary": "Adopted Server-Sent Events (SSE) over HTTP/2 at /v3/events/stream as the canonical real-time transport for Project Beacon, replacing WebSockets. Solves corporate firewall drops, simplifies ALB routing, and leverages built-in Last-Event-ID reconnection.",
+      "key_decisions": [
+        "Replace WebSockets (wss://api.novapay.io/ws) with Server-Sent Events (SSE) over HTTP/2 at GET /v3/events/stream.",
+        "Use standard HTTP/2 multiplexing and Last-Event-ID cursor replay backed by Redis Streams.",
+        "Sunset WebSocket gateway endpoints by Q2 2026."
+      ],
+      "lessons_learned": [
+        "Merchant updates are strictly server-to-client; bidirectional WebSockets caused unnecessary proxy/firewall failures (11% reconnect errors) that SSE over HTTP/2 resolved."
+      ],
+      "entities": {
+        "projects": [
+          "Project Beacon"
+        ],
+        "systems": [
+          "Merchant Dashboard",
+          "Beacon Stream Service"
+        ],
+        "technologies": [
+          "SSE",
+          "Server-Sent Events",
+          "HTTP/2",
+          "Redis Streams"
+        ],
+        "policies": [],
+        "people": [
+          "Elena Rostova"
+        ]
+      },
+      "tags": [
+        "beacon",
+        "sse",
+        "http2",
+        "realtime",
+        "websockets",
+        "adr",
+        "redis-streams"
+      ],
+      "raw_text": "# ADR-029: Project Beacon Migration from WebSockets to Server-Sent Events (SSE)\n\n- **Document ID:** 03-beacon-sse-architecture-decision\n- **Date:** 2026-01-22\n- **Project:** Project Beacon\n- **Author:** Elena Rostova (Principal Architect)\n- **Supersedes:** 02-beacon-websockets-migration-rfc (2025-07-10)\n\n## Context\nPost-launch telemetry from Project Beacon showed that 11.4% of enterprise merchant browsers behind strict corporate proxies experienced silent WebSocket (`wss://`) drops and reconnect storms after AWS ALB idle timeouts. Furthermore, Merchant Dashboard event delivery is strictly unidirectional (server-to-client).\n\n## Decision\nProject Beacon is **replacing WebSockets with Server-Sent Events (SSE) over HTTP/2** via `GET /v3/events/stream`.\n\n1. **Unidirectional HTTP/2 Streams:** Native browser `EventSource` over HTTP/2 avoids WebSocket upgrade rejections and shares multiplexed TCP connections.\n2. **Automatic Gap Recovery:** Clients send `Last-Event-ID`, allowing stateless pods to replay missed events from a 15-minute Redis Streams buffer.\n3. **Deprecation Timeline:** `wss://api.novapay.io/ws` enters maintenance mode immediately and will be decommissioned in Q2 2026.\n\n## Outcome\nReconnect failure rate dropped from 11.4% to 0.3%, and gateway memory footprint decreased by 41%.\n",
+      "lifecycle_status": "ACTIVE",
+      "superseded_by": null,
+      "conflicts_with": [],
+      "relationship": {
+        "status": "SUPERSEDES",
+        "target_id": "mem-02",
+        "target_title": "Project Beacon: WebSockets Migration RFC",
+        "explanation": "Replaces WebSockets with Server-Sent Events (SSE) over HTTP/2 as the active Beacon transport.",
+        "severity": "medium"
+      },
+      "ingested_at": "2026-01-22T10:00:00Z"
+    },
+    {
+      "id": "mem-04",
+      "doc_id": "04-core-infra-production-deploy-policy.md",
+      "title": "Core Infra: Production Deployment & Friday Freeze Policy",
+      "date": "2025-09-05",
+      "project": "Core Infra",
+      "author": "Marcus Vance",
+      "doc_type": "Policy",
+      "role_visibility": [
+        "Engineering",
+        "DevOps",
+        "Security",
+        "Architecture",
+        "Leadership"
+      ],
+      "summary": "Mandatory NovaPay Core Infra policy prohibiting automated production deployments on Fridays after 12:00 UTC and requiring explicit manual approval from two on-call SREs before any production release.",
+      "key_decisions": [
+        "All production deployments require manual sign-off from at least two Core Infra SREs.",
+        "Automated production deployments are strictly prohibited on Fridays after 12:00 UTC (Friday Deploy Freeze).",
+        "Emergency hotfixes during the freeze require VP Engineering + Security On-Call override."
+      ],
+      "lessons_learned": [
+        "Two unreviewed Friday afternoon releases in August 2025 caused prolonged weekend settlement delays."
+      ],
+      "entities": {
+        "projects": [
+          "Core Infra"
+        ],
+        "systems": [
+          "Production Kubernetes Cluster",
+          "CI/CD Gatekeeper"
+        ],
+        "technologies": [
+          "GitHub Actions",
+          "ArgoCD",
+          "Kubernetes"
+        ],
+        "policies": [
+          "No Friday Auto-Deploy Policy",
+          "Two-SRE Manual Approval Policy"
+        ],
+        "people": [
+          "Marcus Vance"
+        ]
+      },
+      "tags": [
+        "core-infra",
+        "policy",
+        "deployment",
+        "friday-freeze",
+        "sre",
+        "manual-approval"
+      ],
+      "raw_text": "# POL-007: NovaPay Core Infra Production Deployment & Friday Freeze Policy\n\n- **Document ID:** 04-core-infra-production-deploy-policy\n- **Date:** 2025-09-05\n- **Project:** Core Infra\n- **Author:** Marcus Vance (Head of Platform & SRE)\n- **Applies To:** All NovaPay production services (Payments, Checkout, Ledger, Beacon, Orion, Atlas)\n\n## Policy Mandate\nTo protect NovaPay payment availability and weekend merchant settlement SLAs:\n\n1. **Mandatory Manual Approval:** Every production deployment MUST receive explicit manual approval in ArgoCD from **two (2) on-call Core Infra SREs**. Fully automated merge-to-prod pipelines are **not permitted** for Tier-0 or Tier-1 payment services.\n2. **Friday Production Freeze:** No routine or automated production deployments are permitted on **Fridays after 12:00 UTC** through Sunday 22:00 UTC.\n3. **Emergency Override:** Only SEV-1 security or revenue-impacting hotfixes may deploy during the freeze, with documented VP Engineering + Security On-Call sign-off.\n",
+      "lifecycle_status": "ACTIVE",
+      "superseded_by": null,
+      "conflicts_with": [
+        {
+          "memory_id": "mem-05",
+          "title": "Project Atlas: CI/CD Friday Auto-Deploy Spec",
+          "reason": "Atlas spec enables automated production deploys on Fridays without two-SRE manual sign-off, violating Core Infra policy.",
+          "severity": "high"
+        }
+      ],
+      "relationship": {
+        "status": "NEW",
+        "target_id": null,
+        "target_title": null,
+        "explanation": "Baseline organization-wide production deployment safety policy.",
+        "severity": "none"
+      },
+      "ingested_at": "2025-09-05T10:00:00Z"
+    },
+    {
+      "id": "mem-05",
+      "doc_id": "05-atlas-ci-cd-friday-autodeploy-spec.md",
+      "title": "Project Atlas: CI/CD Friday Auto-Deploy Spec",
+      "date": "2026-02-18",
+      "project": "Project Atlas",
+      "author": "Devon Brooks",
+      "doc_type": "Spec",
+      "role_visibility": [
+        "Engineering",
+        "DevOps",
+        "Product"
+      ],
+      "summary": "Project Atlas CI/CD pipeline specification enabling continuous automated production deployments on every merge to main—including Fridays—without waiting for manual SRE approval.",
+      "key_decisions": [
+        "Configure GitHub Actions to auto-deploy every merge on main directly to Atlas production.",
+        "Enable Friday afternoon automated releases and remove manual SRE gatekeepers for Atlas Checkout v2."
+      ],
+      "lessons_learned": [
+        "Bypassing centralized SRE gates accelerates iteration but introduces unreviewed compliance and freeze-window conflicts."
+      ],
+      "entities": {
+        "projects": [
+          "Project Atlas"
+        ],
+        "systems": [
+          "Atlas Checkout v2",
+          "Atlas CI/CD Pipeline"
+        ],
+        "technologies": [
+          "GitHub Actions",
+          "ArgoCD"
+        ],
+        "policies": [
+          "Friday Auto-Deploy"
+        ],
+        "people": [
+          "Devon Brooks"
+        ]
+      },
+      "tags": [
+        "atlas",
+        "ci-cd",
+        "auto-deploy",
+        "friday",
+        "policy-conflict",
+        "checkout"
+      ],
+      "raw_text": "# SPEC-042: Project Atlas Continuous Delivery & Friday Auto-Deploy Pipeline\n\n- **Document ID:** 05-atlas-ci-cd-friday-autodeploy-spec\n- **Date:** 2026-02-18\n- **Project:** Project Atlas\n- **Author:** Devon Brooks (Engineering Lead, Project Atlas)\n\n## Goal\nAccelerate Project Atlas Checkout v2 feature velocity ahead of Q2 merchant onboarding by removing manual release bottlenecks.\n\n## Pipeline Behavior\n- Merging any PR into `main` triggers an **automatic GitHub Actions deployment directly to production** within 8 minutes.\n- **No manual SRE sign-off** is required when unit and integration tests pass.\n- **Friday Deployments Enabled:** The Atlas pipeline runs 24/5, including **Friday afternoon auto-deploys** up to 21:00 UTC, to ensure end-of-week bugfixes ship before weekend retail traffic.\n",
+      "lifecycle_status": "CONFLICTING",
+      "superseded_by": null,
+      "conflicts_with": [
+        {
+          "memory_id": "mem-04",
+          "title": "Core Infra: Production Deployment & Friday Freeze Policy",
+          "reason": "Direct policy conflict: Atlas enables Friday auto-deploy without manual SRE approval, contradicting Core Infra POL-007.",
+          "severity": "high"
+        }
+      ],
+      "relationship": {
+        "status": "CONFLICT",
+        "target_id": "mem-04",
+        "target_title": "Core Infra: Production Deployment & Friday Freeze Policy",
+        "explanation": "CONFLICT: Atlas CI/CD auto-deploys to production on Fridays and removes two-SRE manual approval, directly violating Core Infra POL-007.",
+        "severity": "high"
+      },
+      "ingested_at": "2026-02-18T10:00:00Z"
+    },
+    {
+      "id": "mem-06",
+      "doc_id": "06-orion-q1-checkout-latency-postmortem.md",
+      "title": "Project Orion: Q1 Checkout Latency Postmortem (Redis & PgBouncer Fix)",
+      "date": "2026-01-15",
+      "project": "Project Orion",
+      "author": "Priya Patel",
+      "doc_type": "Postmortem",
+      "role_visibility": [
+        "Engineering",
+        "DevOps",
+        "Architecture",
+        "Leadership"
+      ],
+      "summary": "Q1 postmortem for Project Orion's checkout p99 latency spike (1.8s to 6.4s) caused by PostgreSQL connection pool exhaustion and merchant_config cache stampedes. Resolved permanently using PgBouncer transaction pooling and Redis read-through caching with singleflight + jittered TTL.",
+      "key_decisions": [
+        "Deploy PgBouncer in transaction pooling mode (max_client_conn=2000, default_pool_size=40) in front of checkout PostgreSQL.",
+        "Add Redis read-through caching for merchant_config and session_tokens with +/-20% TTL jitter and singleflight request coalescing."
+      ],
+      "lessons_learned": [
+        "Direct app-to-Postgres connections exhaust max_connections during traffic bursts; PgBouncer transaction pooling cuts active DB connections by 85%.",
+        "Uniform cache TTLs trigger synchronized cache stampedes; jittered TTL plus singleflight prevents database thundering herds."
+      ],
+      "entities": {
+        "projects": [
+          "Project Orion"
+        ],
+        "systems": [
+          "Orion Checkout Service",
+          "PostgreSQL Checkout DB",
+          "PgBouncer",
+          "Redis Cluster"
+        ],
+        "technologies": [
+          "PostgreSQL",
+          "PgBouncer",
+          "Redis",
+          "Singleflight",
+          "Transaction Pooling"
+        ],
+        "policies": [],
+        "people": [
+          "Priya Patel"
+        ]
+      },
+      "tags": [
+        "orion",
+        "postmortem",
+        "latency",
+        "p99",
+        "redis",
+        "pgbouncer",
+        "postgres",
+        "cache-stampede",
+        "checkout"
+      ],
+      "raw_text": "# INC-2026-011: Project Orion Q1 Checkout Latency Spike Postmortem\n\n- **Document ID:** 06-orion-q1-checkout-latency-postmortem\n- **Date:** 2026-01-15\n- **Project:** Project Orion\n- **Author:** Priya Patel (Senior SRE, Project Orion)\n- **Severity:** SEV-1\n\n## Incident Summary\nDuring the Q1 merchant flash sale on 2026-01-12, Project Orion checkout p99 latency degraded from **420ms to 6,400ms** with HTTP 504 timeouts across 14% of checkout attempts.\n\n## Root Cause\n1. **PostgreSQL Connection Pool Exhaustion:** Auto-scaled checkout pods opened 1,400+ direct TCP connections, saturating `checkout_db` (`max_connections=500`) and stalling new queries in connection wait queues.\n2. **Cache Stampede on `merchant_config`:** Identical 300-second TTLs expired simultaneously across hot merchants, flooding PostgreSQL with redundant config reads.\n\n## Verified Fix & Outcome\n1. **PgBouncer Transaction Pooling:** Deployed PgBouncer sidecars/cluster in `pool_mode = transaction` (`max_client_conn = 2000`, `default_pool_size = 40`), capping active Postgres backend connections while serving 5x pod concurrency.\n2. **Redis Read-Through Cache + Singleflight:** Moved `merchant_config` and `session_tokens` to Redis with **±20% TTL jitter** and **singleflight coalescing** so only one request per key hits PostgreSQL on a miss.\n3. **Result:** Checkout p99 latency dropped by **78% (down to 410ms)** and sustained 3x peak flash-sale load with zero connection timeouts.\n",
+      "lifecycle_status": "ACTIVE",
+      "superseded_by": null,
+      "conflicts_with": [],
+      "relationship": {
+        "status": "NEW",
+        "target_id": null,
+        "target_title": null,
+        "explanation": "Verified incident resolution playbook from Project Orion Q1 checkout latency incident.",
+        "severity": "none"
+      },
+      "ingested_at": "2026-01-15T10:00:00Z"
+    },
+    {
+      "id": "mem-07",
+      "doc_id": "07-novapay-pci-dss-tokenization-standard.md",
+      "title": "NovaPay Security: PCI-DSS Vault Tokenization Standard",
+      "date": "2025-05-12",
+      "project": "NovaPay Security",
+      "author": "Amara Okafor",
+      "doc_type": "Policy",
+      "role_visibility": [
+        "Security",
+        "Engineering",
+        "Architecture",
+        "DevOps"
+      ],
+      "summary": "Mandatory PCI-DSS compliance standard requiring all cardholder PAN and CVV fields to be tokenized at the edge into tok_np_* references before entering internal services, logs, or Redis caches.",
+      "key_decisions": [
+        "Tokenize raw PAN at the Edge Proxy into opaque tok_np_* identifiers backed by the HSM Card Vault.",
+        "Prohibit storing raw PAN, CVV, or track data in PostgreSQL, Redis, or application logs."
+      ],
+      "lessons_learned": [
+        "Edge tokenization isolates PCI-DSS Cardholder Data Environment (CDE) scope to just 2 audited microservices."
+      ],
+      "entities": {
+        "projects": [
+          "NovaPay Security",
+          "Card Vault"
+        ],
+        "systems": [
+          "Edge Tokenizer Proxy",
+          "HSM Card Vault"
+        ],
+        "technologies": [
+          "PCI-DSS",
+          "HSM",
+          "TLS 1.3"
+        ],
+        "policies": [
+          "PCI-DSS Tokenization Standard"
+        ],
+        "people": [
+          "Amara Okafor"
+        ]
+      },
+      "tags": [
+        "security",
+        "pci-dss",
+        "tokenization",
+        "vault",
+        "compliance"
+      ],
+      "raw_text": "# SEC-003: NovaPay PCI-DSS Vault Tokenization Standard\n\n- **Document ID:** 07-novapay-pci-dss-tokenization-standard\n- **Date:** 2025-05-12\n- **Project:** NovaPay Security\n- **Author:** Amara Okafor (Principal Security Architect)\n\n## Standard\nAll NovaPay payment flows must exchange raw card numbers (PAN) at the **Edge Tokenizer Proxy** for opaque vault tokens (`tok_np_<uuid>`) before requests enter internal checkout, ledger, or notification services.\n\n- **Prohibited:** Logging, caching in Redis, or persisting raw PAN/CVV outside the HSM Card Vault.\n- **Audit Control:** Automated log scrubbers fail CI builds if Luhn-valid 16-digit patterns appear in structured telemetry.\n",
+      "lifecycle_status": "ACTIVE",
+      "superseded_by": null,
+      "conflicts_with": [],
+      "relationship": {
+        "status": "NEW",
+        "target_id": null,
+        "target_title": null,
+        "explanation": "Foundational security and PCI-DSS compliance standard.",
+        "severity": "none"
+      },
+      "ingested_at": "2025-05-12T10:00:00Z"
+    },
+    {
+      "id": "mem-08",
+      "doc_id": "08-core-infra-observability-otel-guidelines.md",
+      "title": "Core Infra: OpenTelemetry & Checkout SLO Guidelines",
+      "date": "2025-10-03",
+      "project": "Core Infra",
+      "author": "Marcus Vance",
+      "doc_type": "Policy",
+      "role_visibility": [
+        "Engineering",
+        "DevOps",
+        "Architecture"
+      ],
+      "summary": "Defines NovaPay's OpenTelemetry traceparent propagation standards, structured JSON logging, and Tier-0 Checkout SLO targets (p99 latency < 500ms, availability >= 99.95%).",
+      "key_decisions": [
+        "Propagate W3C traceparent headers across all gRPC and HTTP service boundaries.",
+        "Enforce Tier-0 Checkout SLO: p99 latency under 500ms and 5xx error budget under 0.05%."
+      ],
+      "lessons_learned": [
+        "Uniform trace_id correlation cut mean-time-to-diagnosis (MTTD) from 42 minutes to 9 minutes."
+      ],
+      "entities": {
+        "projects": [
+          "Core Infra"
+        ],
+        "systems": [
+          "Observability Stack",
+          "Prometheus",
+          "Grafana Tempo"
+        ],
+        "technologies": [
+          "OpenTelemetry",
+          "W3C Trace Context",
+          "Prometheus"
+        ],
+        "policies": [
+          "Checkout Tier-0 SLO"
+        ],
+        "people": [
+          "Marcus Vance"
+        ]
+      },
+      "tags": [
+        "core-infra",
+        "observability",
+        "opentelemetry",
+        "slo",
+        "p99",
+        "monitoring"
+      ],
+      "raw_text": "# ENG-019: Core Infra OpenTelemetry & Tier-0 Checkout SLO Guidelines\n\n- **Document ID:** 08-core-infra-observability-otel-guidelines\n- **Date:** 2025-10-03\n- **Project:** Core Infra\n- **Author:** Marcus Vance (Head of Platform & SRE)\n\n## Requirements\n- Every NovaPay service must export OpenTelemetry spans with `merchant_id` (hashed) and `traceparent` propagation.\n- **Tier-0 Checkout SLO:** `p99 < 500ms` measured at the API gateway over a rolling 5-minute window; alert triggers at `p99 > 650ms` for 3 consecutive minutes.\n",
+      "lifecycle_status": "ACTIVE",
+      "superseded_by": null,
+      "conflicts_with": [],
+      "relationship": {
+        "status": "NEW",
+        "target_id": null,
+        "target_title": null,
+        "explanation": "Standard observability and SLO baseline across NovaPay services.",
+        "severity": "none"
+      },
+      "ingested_at": "2025-10-03T10:00:00Z"
+    },
+    {
+      "id": "mem-09",
+      "doc_id": "09-orion-q2-idempotency-key-adr.md",
+      "title": "Project Orion: Payment Idempotency-Key ADR",
+      "date": "2025-11-19",
+      "project": "Project Orion",
+      "author": "Priya Patel",
+      "doc_type": "ADR",
+      "role_visibility": [
+        "Engineering",
+        "Architecture",
+        "Product",
+        "Security"
+      ],
+      "summary": "Requires Idempotency-Key headers on all charge and refund POST endpoints with a 24-hour Redis + PostgreSQL dedup window to prevent duplicate charges during mobile retries.",
+      "key_decisions": [
+        "Mandate client-supplied UUIDv4 Idempotency-Key header on POST /v2/charges and /v2/refunds.",
+        "Store request payload hash + cached response for 24 hours; return 409 Conflict on payload mismatch."
+      ],
+      "lessons_learned": [
+        "Eliminated duplicate charge tickets on flaky 3G/4G mobile checkout retries."
+      ],
+      "entities": {
+        "projects": [
+          "Project Orion"
+        ],
+        "systems": [
+          "Orion Payments API"
+        ],
+        "technologies": [
+          "Redis",
+          "PostgreSQL",
+          "UUIDv4",
+          "HTTP REST"
+        ],
+        "policies": [
+          "24h Idempotency Retention"
+        ],
+        "people": [
+          "Priya Patel"
+        ]
+      },
+      "tags": [
+        "orion",
+        "idempotency",
+        "payments",
+        "redis",
+        "postgres",
+        "adr"
+      ],
+      "raw_text": "# ADR-024: Payment Idempotency-Key Handling in Project Orion\n\n- **Document ID:** 09-orion-q2-idempotency-key-adr\n- **Date:** 2025-11-19\n- **Project:** Project Orion\n- **Author:** Priya Patel (Senior SRE, Project Orion)\n\n## Decision\nAll mutating payment endpoints (`POST /v2/charges`, `POST /v2/refunds`) require an `Idempotency-Key` header (UUIDv4).\n\n- Acquire a short Redis distributed lock (`SET NX PX 10000`) per `(merchant_id, idempotency_key)` before executing ledger writes.\n- Persist the final serialized status and body in PostgreSQL for **24 hours**.\n- Reject mismatched request bodies reusing the same key with `HTTP 409 Conflict`.\n",
+      "lifecycle_status": "ACTIVE",
+      "superseded_by": null,
+      "conflicts_with": [],
+      "relationship": {
+        "status": "EXTENDS",
+        "target_id": "mem-07",
+        "target_title": "NovaPay Security: PCI-DSS Vault Tokenization Standard",
+        "explanation": "Extends payment safety controls by ensuring retried tokenized charge calls never double-bill.",
+        "severity": "low"
+      },
+      "ingested_at": "2025-11-19T10:00:00Z"
+    },
+    {
+      "id": "mem-10",
+      "doc_id": "10-atlas-checkout-v2-rollout-plan.md",
+      "title": "Project Atlas: Checkout v2 Canary Rollout Plan",
+      "date": "2026-02-02",
+      "project": "Project Atlas",
+      "author": "Liam Torres",
+      "doc_type": "Spec",
+      "role_visibility": [
+        "Product",
+        "Engineering",
+        "DevOps",
+        "Leadership"
+      ],
+      "summary": "Rollout roadmap for Project Atlas Checkout v2 introducing one-click express checkout via staged canary percentages (10% -> 50% -> 100%) across North American merchants.",
+      "key_decisions": [
+        "Roll out Atlas Checkout v2 in 3 canary stages: 10% pilot, 50% general traffic, 100% GA.",
+        "Gate each promotion on p99 latency < 500ms and checkout conversion lift >= +1.5%."
+      ],
+      "lessons_learned": [
+        "Atlas Checkout v2 shares PostgreSQL cluster patterns similar to Orion's legacy checkout stack."
+      ],
+      "entities": {
+        "projects": [
+          "Project Atlas"
+        ],
+        "systems": [
+          "Atlas Checkout v2",
+          "Canary Router"
+        ],
+        "technologies": [
+          "Kubernetes",
+          "Envoy",
+          "PostgreSQL"
+        ],
+        "policies": [],
+        "people": [
+          "Liam Torres"
+        ]
+      },
+      "tags": [
+        "atlas",
+        "checkout",
+        "rollout",
+        "canary",
+        "product",
+        "v2"
+      ],
+      "raw_text": "# PRD-038: Project Atlas Checkout v2 Canary Rollout Plan\n\n- **Document ID:** 10-atlas-checkout-v2-rollout-plan\n- **Date:** 2026-02-02\n- **Project:** Project Atlas\n- **Author:** Liam Torres (Group Product Manager, Checkout)\n\n## Scope\nProject Atlas Checkout v2 introduces one-click express checkout for returning shoppers across NovaPay's top 400 e-commerce merchants.\n\n## Rollout Phases\n- **Phase 1 (10% traffic):** Early-adopter merchants; validate `checkout_db` throughput and OpenTelemetry dashboards.\n- **Phase 2 (50% traffic):** Peak afternoon load verification; must hold Tier-0 SLO (`p99 < 500ms`).\n- **Phase 3 (100% GA):** Full migration before Q2 retail surge.\n",
+      "lifecycle_status": "ACTIVE",
+      "superseded_by": null,
+      "conflicts_with": [],
+      "relationship": {
+        "status": "NEW",
+        "target_id": null,
+        "target_title": null,
+        "explanation": "Product rollout plan for Project Atlas Checkout v2.",
+        "severity": "none"
+      },
+      "ingested_at": "2026-02-02T10:00:00Z"
+    },
+    {
+      "id": "mem-11",
+      "doc_id": "11-novapay-incident-escalation-runbook.md",
+      "title": "NovaPay Ops: SEV-1 & SEV-2 Incident Escalation Runbook",
+      "date": "2025-12-08",
+      "project": "Core Infra",
+      "author": "Marcus Vance",
+      "doc_type": "Runbook",
+      "role_visibility": [
+        "DevOps",
+        "Engineering",
+        "Security",
+        "Leadership",
+        "Product"
+      ],
+      "summary": "Defines NovaPay's incident severity matrix, PagerDuty escalation SLAs (SEV-1 < 15 min including SRE Lead and VP Engineering), and mandatory 48-hour blameless postmortems.",
+      "key_decisions": [
+        "SEV-1 (checkout degradation > 5% or p99 > 2s): page Primary SRE, Incident Commander, and VP Engineering within 15 minutes.",
+        "Publish blameless postmortem within 48 hours of incident resolution."
+      ],
+      "lessons_learned": [
+        "Cross-project incident notes often surface identical infrastructure bottlenecks resolved by sibling teams."
+      ],
+      "entities": {
+        "projects": [
+          "Core Infra"
+        ],
+        "systems": [
+          "PagerDuty",
+          "Slack #inc-ops"
+        ],
+        "technologies": [
+          "PagerDuty",
+          "Slack"
+        ],
+        "policies": [
+          "48-Hour Postmortem SLA",
+          "SEV-1 Escalation SLA"
+        ],
+        "people": [
+          "Marcus Vance"
+        ]
+      },
+      "tags": [
+        "runbook",
+        "incident",
+        "sev1",
+        "sev2",
+        "escalation",
+        "postmortem"
+      ],
+      "raw_text": "# RUN-012: NovaPay SEV-1 & SEV-2 Incident Escalation Runbook\n\n- **Document ID:** 11-novapay-incident-escalation-runbook\n- **Date:** 2025-12-08\n- **Project:** Core Infra\n- **Author:** Marcus Vance (Head of Platform & SRE)\n\n## Severity Matrix\n- **SEV-1 (Critical):** Checkout failure rate > 5%, p99 latency > 2,000ms for > 5 minutes, or active security breach.\n  - **Response SLA:** Acknowledge within 5 min; assemble Incident Commander + Core SRE + VP Engineering within 15 min.\n- **SEV-2 (High):** Non-critical dashboard degradation or latency 650ms–2,000ms.\n  - **Response SLA:** Triage in `#inc-ops` within 1 hour.\n\n## Follow-Up\nEvery SEV-1 and SEV-2 requires a blameless postmortem stored in organizational memory within **48 hours**.\n",
+      "lifecycle_status": "ACTIVE",
+      "superseded_by": null,
+      "conflicts_with": [],
+      "relationship": {
+        "status": "NEW",
+        "target_id": null,
+        "target_title": null,
+        "explanation": "Organization-wide incident response and escalation runbook.",
+        "severity": "none"
+      },
+      "ingested_at": "2025-12-08T10:00:00Z"
+    }
+  ]
+}

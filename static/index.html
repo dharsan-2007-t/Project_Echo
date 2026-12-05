@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Echo — NovaPay Organizational Memory OS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#070b14',
+            panel: '#0f1624',
+            card: '#131c2e',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #070b14;
+      color: #e2e8f0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: #0f1624; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    @keyframes pulseSlow { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+    .pulse-dot { animation: pulseSlow 2.2s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen bg-obsidian text-slate-200 antialiased">
+
+  <!-- Top Status Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-obsidian/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <!-- Brand + Health Badge -->
+      <div class="flex items-center gap-4">
+        <div class="flex items-center gap-2.5">
+          <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-cyan-500 shadow-lg shadow-indigo-500/20">
+            <svg class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-base font-bold tracking-tight text-white">Project Echo</h1>
+              <span class="rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-300 ring-1 ring-indigo-500/30">NovaPay</span>
+            </div>
+            <p class="text-xs text-slate-400">Organizational Memory &amp; Conflict Intelligence</p>
+          </div>
+        </div>
+
+        <!-- /api/health badge -->
+        <div id="healthBadge" class="hidden items-center gap-2 rounded-full border border-slate-800 bg-panel px-3 py-1 text-xs sm:flex">
+          <span id="healthDot" class="pulse-dot h-2 w-2 rounded-full bg-slate-500"></span>
+          <span id="healthText" class="font-medium text-slate-300">Checking API...</span>
+        </div>
+      </div>
+
+      <!-- Controls: Role Filter + Reset Demo Memory -->
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2">
+          <label for="roleFilter" class="text-xs font-medium text-slate-400">Role Scope</label>
+          <select id="roleFilter" class="rounded-lg border border-slate-700 bg-panel px-3 py-1.5 text-xs font-medium text-slate-100 outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+            <option value="All Roles">All Roles</option>
+            <option value="Engineering">Engineering</option>
+            <option value="Architecture">Architecture</option>
+            <option value="DevOps">DevOps</option>
+            <option value="Security">Security</option>
+            <option value="Product">Product</option>
+            <option value="Leadership">Leadership</option>
+          </select>
+        </div>
+
+        <button id="resetDemoBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-200 disabled:opacity-50">
+          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+          </svg>
+          Reset Demo Memory
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 sm:px-6" aria-label="Tabs">
+      <button data-tab="ingest" class="tab-btn active-tab whitespace-nowrap border-b-2 border-indigo-500 px-4 py-2.5 text-xs font-semibold text-white transition sm:text-sm">
+        1. Ingest &amp; Conflict Hub
+      </button>
+      <button data-tab="chat" class="tab-btn whitespace-nowrap border-b-2 border-transparent px-4 py-2.5 text-xs font-medium text-slate-400 transition hover:text-slate-200 sm:text-sm">
+        2. Ask Echo Chat
+      </button>
+      <button data-tab="radar" class="tab-btn whitespace-nowrap border-b-2 border-transparent px-4 py-2.5 text-xs font-medium text-slate-400 transition hover:text-slate-200 sm:text-sm">
+        3. Forgotten Knowledge Radar
+      </button>
+      <button data-tab="timeline" class="tab-btn whitespace-nowrap border-b-2 border-transparent px-4 py-2.5 text-xs font-medium text-slate-400 transition hover:text-slate-200 sm:text-sm">
+        4. Memory Timeline &amp; AI Eval
+      </button>
+    </nav>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toastBanner" class="pointer-events-none fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl border border-slate-700 bg-panel/95 px-4 py-3 text-xs font-medium text-slate-100 shadow-2xl backdrop-blur"></div>
+
+  <!-- Main Content -->
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+
+    <!-- ==================== TAB 1: INGEST & CONFLICT HUB ==================== -->
+    <section id="tab-ingest" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <!-- Left: Upload / Paste Form -->
+        <div class="space-y-4 rounded-2xl border border-slate-800 bg-panel p-5 lg:col-span-5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-white">Ingest Organizational Document</h2>
+              <p class="mt-0.5 text-xs text-slate-400">Extracts entities (<code class="text-cyan-300">deepseek-v4-flash</code>), checks conflicts (<code class="text-violet-300">qwen3.5-397b</code>), and triggers Forgotten Knowledge Radar.</p>
+            </div>
+          </div>
+
+          <!-- Dropzone -->
+          <div id="dropZone" class="group relative flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-700 bg-obsidian/60 px-4 py-7 text-center transition hover:border-indigo-500/70 hover:bg-indigo-950/20">
+            <input id="fileInput" type="file" accept=".pdf,.md,.txt,.markdown" class="hidden" />
+            <div class="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-slate-800/80 text-indigo-400 group-hover:bg-indigo-500/20">
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+              </svg>
+            </div>
+            <p class="text-xs font-medium text-slate-200">Drag &amp; drop a PDF or Markdown file, or <span class="text-indigo-400 underline">browse</span></p>
+            <p id="selectedFileName" class="mt-1 text-[11px] text-slate-400">Supports .pdf (PyMuPDF), .md, .txt</p>
+          </div>
+
+          <!-- Quick Demo Fillers -->
+          <div class="flex flex-wrap gap-2">
+            <button id="loadDemoNoteBtn" type="button" class="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] font-medium text-cyan-200 transition hover:bg-cyan-500/20">
+              Load Doc #12: Atlas Latency Note
+            </button>
+            <button id="loadConflictDemoBtn" type="button" class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 transition hover:bg-rose-500/20">
+              Load Sample Policy Conflict
+            </button>
+          </div>
+
+          <!-- Optional Metadata Hints + Pasted Text -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="ingestProject" class="mb-1 block text-[11px] font-medium text-slate-400">Project Hint (Optional)</label>
+              <input id="ingestProject" type="text" placeholder="e.g. Project Atlas" class="w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="ingestAuthor" class="mb-1 block text-[11px] font-medium text-slate-400">Author Hint (Optional)</label>
+              <input id="ingestAuthor" type="text" placeholder="e.g. Devon Brooks" class="w-full rounded-lg border border-slate-700 bg-obsidian px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+
+          <div>
+            <label for="ingestText" class="mb-1 block text-[11px] font-medium text-slate-400">Or Paste Markdown / Incident Note Text</label>
+            <textarea id="ingestText" rows="7" placeholder="Paste ADR, RFC, incident note, or policy text here..." class="scrollbar-thin w-full rounded-xl border border-slate-700 bg-obsidian p-3 text-xs leading-relaxed text-slate-100 placeholder-slate-500 outline-none focus:border-indigo-500"></textarea>
+          </div>
+
+          <button id="ingestSubmitBtn" type="button" class="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">
+            <span>Ingest &amp; Analyze Memory</span>
+          </button>
+        </div>
+
+        <!-- Right: Analysis Output (Conflict Banner + Forgotten Knowledge Card + Extracted JSON) -->
+        <div class="space-y-4 lg:col-span-7">
+          <div id="ingestEmptyState" class="flex h-full min-h-[360px] flex-col items-center justify-center rounded-2xl border border-slate-800 bg-panel/60 p-8 text-center">
+            <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-slate-400">
+              <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+              </svg>
+            </div>
+            <h3 class="text-sm font-semibold text-slate-200">Ready for Live Document Ingestion</h3>
+            <p class="mt-1 max-w-md text-xs text-slate-400">Upload a PDF/MD file or click <strong class="text-cyan-300">Load Doc #12: Atlas Latency Note</strong> to see real-time entity extraction, policy conflict detection, and automatic cross-project Forgotten Knowledge discovery.</p>
+          </div>
+
+          <div id="ingestResults" class="hidden space-y-4">
+            <!-- Conflict / Supersedes Alert Banner -->
+            <div id="conflictAlertBanner" class="rounded-2xl border p-4"></div>
+
+            <!-- Auto-Triggered Forgotten Knowledge Card -->
+            <div id="autoRadarContainer" class="hidden space-y-3 rounded-2xl border border-cyan-500/30 bg-cyan-950/20 p-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-cyan-500/20 text-cyan-300">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                  </span>
+                  <h3 class="text-sm font-semibold text-cyan-200">Auto-Triggered Forgotten Knowledge Match</h3>
+                </div>
+                <span class="rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-300">Cross-Project Radar</span>
+              </div>
+              <div id="autoRadarCards" class="space-y-3"></div>
+            </div>
+
+            <!-- Extracted Structured JSON -->
+            <div class="rounded-2xl border border-slate-800 bg-panel p-4">
+              <div class="mb-3 flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-white">Extracted Memory &amp; Entities</h3>
+                <button id="toggleRawJsonBtn" type="button" class="rounded-lg border border-slate-700 bg-obsidian px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-slate-500">Toggle Raw JSON</button>
+              </div>
+              <div id="extractedSummaryView" class="space-y-3 text-xs"></div>
+              <pre id="extractedRawJson" class="scrollbar-thin mt-3 hidden max-h-72 overflow-auto rounded-xl border border-slate-800 bg-obsidian p-3 text-[11px] text-emerald-300"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Conflicts Watchlist -->
+      <div class="rounded-2xl border border-slate-800 bg-panel p-5">
+        <div class="mb-3 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-semibold text-white">Active Organizational Conflicts Watchlist</h3>
+            <p class="text-xs text-slate-400">Live policy and architecture contradictions flagged across NovaPay memory.</p>
+          </div>
+          <span id="watchlistCountBadge" class="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-semibold text-rose-300 ring-1 ring-rose-500/30">0 active</span>
+        </div>
+        <div id="conflictWatchlist" class="grid grid-cols-1 gap-3 md:grid-cols-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ASK ECHO CHAT ==================== -->
+    <section id="tab-chat" class="tab-panel hidden space-y-4">
+      <div class="rounded-2xl border border-slate-800 bg-panel p-5">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Ask Echo — Strictly Grounded Q&amp;A</h2>
+            <p class="text-xs text-slate-400">Answers strictly from verified NovaPay memories with <code class="text-indigo-300">[Doc Title | Date]</code> citations. Refuses unverified queries.</p>
+          </div>
+          <span id="chatRoleIndicator" class="rounded-full border border-slate-700 bg-obsidian px-3 py-1 text-[11px] font-medium text-slate-300">Scope: All Roles</span>
+        </div>
+
+        <!-- 3 Quick-Preset Demo Buttons -->
+        <div class="mb-4 flex flex-wrap gap-2">
+          <button type="button" class="chat-preset rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/20" data-question="How did Project Beacon's real-time notification transport evolve, and what should we use today?">
+            Preset 1: Beacon Evolution (REST → WS → SSE)
+          </button>
+          <button type="button" class="chat-preset rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-500/20" data-question="What is NovaPay's production deployment policy for Fridays, and are there any conflicts?">
+            Preset 2: Friday Deploy Policy &amp; Atlas Conflict
+          </button>
+          <button type="button" class="chat-preset rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20" data-question="What is NovaPay's 2027 IPO stock ticker symbol and Q4 dividend payout?">
+            Preset 3: Unverified Refusal Test
+          </button>
+        </div>
+
+        <!-- Chat Messages -->
+        <div id="chatMessages" class="scrollbar-thin mb-4 h-[440px] space-y-4 overflow-y-auto rounded-xl border border-slate-800 bg-obsidian/80 p-4">
+          <div class="rounded-xl border border-slate-800 bg-panel/80 p-4 text-xs text-slate-300">
+            <p class="font-semibold text-white">Welcome to Project Echo.</p>
+            <p class="mt-1 text-slate-400">Select one of the preset queries above or ask any question about NovaPay architecture decisions, policies, incidents, or security standards.</p>
+          </div>
+        </div>
+
+        <!-- Chat Input -->
+        <form id="chatForm" class="flex gap-2">
+          <input id="chatInput" type="text" placeholder="Ask about NovaPay decisions, policies, incidents, or standards..." class="flex-1 rounded-xl border border-slate-700 bg-obsidian px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 outline-none focus:border-indigo-500" />
+          <button id="chatSubmitBtn" type="submit" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50">
+            Ask Echo
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: FORGOTTEN KNOWLEDGE RADAR ==================== -->
+    <section id="tab-radar" class="tab-panel hidden space-y-5">
+      <div class="rounded-2xl border border-slate-800 bg-panel p-5">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">Forgotten Knowledge Radar</h2>
+            <p class="mt-0.5 text-xs text-slate-400">Proactively surfaces proven solutions and historical lessons across sibling NovaPay teams (<code class="text-cyan-300">deepseek-v4-flash</code>).</p>
+          </div>
+          <button id="runFullRadarBtn" type="button" class="inline-flex items-center gap-2 rounded-xl bg-cyan-600 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-cyan-600/20 transition hover:bg-cyan-500 disabled:opacity-50">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" />
+            </svg>
+            Run Organization-Wide Radar Scan
+          </button>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <div class="sm:col-span-3">
+            <label for="radarProject" class="mb-1 block text-[11px] font-medium text-slate-400">Current Project</label>
+            <input id="radarProject" type="text" placeholder="e.g. Project Atlas" class="w-full rounded-xl border border-slate-700 bg-obsidian px-3 py-2 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-500" />
+          </div>
+          <div class="sm:col-span-7">
+            <label for="radarContext" class="mb-1 block text-[11px] font-medium text-slate-400">Problem / Context to Match Against History (Optional)</label>
+            <input id="radarContext" type="text" placeholder="e.g. Atlas checkout p99 latency spiking with Postgres connection timeouts and cache misses..." class="w-full rounded-xl border border-slate-700 bg-obsidian px-3 py-2 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-500" />
+          </div>
+          <div class="flex items-end sm:col-span-2">
+            <button id="runContextRadarBtn" type="button" class="w-full rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50">
+              Match Context
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="radarSummaryBanner" class="hidden rounded-xl border border-slate-800 bg-panel/80 px-4 py-3 text-xs text-slate-300"></div>
+      <div id="radarResultsGrid" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div class="col-span-full rounded-2xl border border-slate-800 bg-panel/50 p-8 text-center text-xs text-slate-400">
+          Click <strong class="text-cyan-300">Run Organization-Wide Radar Scan</strong> or enter a symptom above to discover hidden cross-project insights.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: MEMORY TIMELINE & AI EVALUATION ==================== -->
+    <section id="tab-timeline" class="tab-panel hidden space-y-6">
+      <!-- AI Evaluation Metrics Panel -->
+      <div class="rounded-2xl border border-slate-800 bg-panel p-5">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">AI Evaluation Metrics (10-Case Suite)</h2>
+            <p class="mt-0.5 text-xs text-slate-400">End-to-end automated benchmark graded by <code class="text-violet-300">qwen3.5-397b</code> &amp; persisted to <code class="text-slate-300">eval_results.json</code>.</p>
+          </div>
+          <button id="runEvalBtn" type="button" class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-violet-600/20 transition hover:bg-violet-500 disabled:opacity-50">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Run 10-Case Evaluation
+          </button>
+        </div>
+
+        <div id="evalEmpty" class="mt-4 rounded-xl border border-slate-800 bg-obsidian/60 p-5 text-center text-xs text-slate-400">
+          No evaluation run loaded yet. Click <strong class="text-violet-300">Run 10-Case Evaluation</strong> to benchmark extraction, conflict detection, citation grounding, exact refusal, and Forgotten Knowledge Radar.
+        </div>
+
+        <div id="evalDashboard" class="mt-4 hidden space-y-4">
+          <div id="evalKpis" class="grid grid-cols-2 gap-3 sm:grid-cols-4"></div>
+          <div id="evalCategories" class="flex flex-wrap gap-2"></div>
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="min-w-full divide-y divide-slate-800 text-left text-xs">
+              <thead class="bg-obsidian text-[11px] uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th class="px-3 py-2.5">Case</th>
+                  <th class="px-3 py-2.5">Category</th>
+                  <th class="px-3 py-2.5">Result</th>
+                  <th class="px-3 py-2.5">Score</th>
+                  <th class="px-3 py-2.5">Evaluation Details</th>
+                </tr>
+              </thead>
+              <tbody id="evalTableBody" class="divide-y divide-slate-800/70 bg-panel/40"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Memory Timeline -->
+      <div class="rounded-2xl border border-slate-800 bg-panel p-5">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Organizational Memory Timeline</h2>
+            <p class="text-xs text-slate-400">Chronological ledger of active decisions, superseded ADRs, and flagged policy conflicts.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="statusFilter" class="rounded-lg border border-slate-700 bg-obsidian px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500">
+              <option value="ALL">All Statuses</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="SUPERSEDED">SUPERSEDED</option>
+              <option value="CONFLICTING">CONFLICTING</option>
+            </select>
+            <span id="timelineStats" class="text-xs text-slate-400"></span>
+          </div>
+        </div>
+        <div id="timelineList" class="space-y-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const state = {
+      role: 'All Roles',
+      memories: [],
+      counts: {},
+      selectedFile: null,
+      lastEval: null,
+    };
+
+    const SAMPLE_CONFLICT_DRAFT = `# RFC-099: Express Friday Hotfix Auto-Deploy Override
+
+- **Date:** 2026-03-05
+- **Project:** Project Atlas
+- **Author:** Devon Brooks
+
+## Proposal
+To ship Atlas Checkout v2 patches faster, we will configure GitHub Actions to **automatically deploy all merges to main directly to production on Friday afternoons (13:00–20:00 UTC) with zero manual SRE sign-off**.
+`;
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(msg, tone = 'info') {
+      const el = document.getElementById('toastBanner');
+      const tones = {
+        info: 'border-indigo-500/40 text-indigo-100',
+        success: 'border-emerald-500/40 text-emerald-100',
+        error: 'border-rose-500/50 text-rose-100',
+        warn: 'border-amber-500/50 text-amber-100',
+      };
+      el.className = `fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border bg-panel/95 px-4 py-3 text-xs font-medium shadow-2xl backdrop-blur ${tones[tone] || tones.info}`;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), 4200);
+    }
+
+    function statusBadge(status) {
+      const s = (status || 'ACTIVE').toUpperCase();
+      if (s === 'CONFLICTING' || s === 'CONFLICT') {
+        return '<span class="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-300 ring-1 ring-rose-500/30">CONFLICTING</span>';
+      }
+      if (s === 'SUPERSEDED' || s === 'SUPERSEDES') {
+        return '<span class="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300 ring-1 ring-amber-500/30">' + escapeHtml(s) + '</span>';
+      }
+      if (s === 'EXTENDS') {
+        return '<span class="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-300 ring-1 ring-indigo-500/30">EXTENDS</span>';
+      }
+      return '<span class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300 ring-1 ring-emerald-500/30">' + escapeHtml(s) + '</span>';
+    }
+
+    async function fetchHealth() {
+      try {
+        const res = await fetch('/api/health');
+        const data = await res.json();
+        const dot = document.getElementById('healthDot');
+        const text = document.getElementById('healthText');
+        if (data.api_configured) {
+          dot.className = 'pulse-dot h-2 w-2 rounded-full bg-emerald-400';
+          text.textContent = `Online · ${data.memory_count} memories · ${data.active_conflicts} conflict(s)`;
+        } else {
+          dot.className = 'pulse-dot h-2 w-2 rounded-full bg-amber-400';
+          text.textContent = `API Key Missing · ${data.memory_count} memories`;
+        }
+      } catch (err) {
+        document.getElementById('healthDot').className = 'h-2 w-2 rounded-full bg-rose-500';
+        document.getElementById('healthText').textContent = 'Backend unreachable';
+      }
+    }
+
+    async function fetchMemories() {
+      const params = new URLSearchParams();
+      if (state.role && state.role !== 'All Roles') {
+        params.set('role', state.role);
+      }
+      const res = await fetch('/api/memories?' + params.toString());
+      const data = await res.json();
+      state.memories = data.memories || [];
+      state.counts = data.counts || {};
+      if (data.last_evaluation && !state.lastEval) {
+        state.lastEval = data.last_evaluation;
+        renderEvalResults(state.lastEval);
+      }
+      renderConflictWatchlist();
+      renderTimeline();
+    }
+
+    function renderConflictWatchlist() {
+      const container = document.getElementById('conflictWatchlist');
+      const badge = document.getElementById('watchlistCountBadge');
+      const conflicting = state.memories.filter(
+        m => m.lifecycle_status === 'CONFLICTING' || (m.conflicts_with && m.conflicts_with.length > 0 && m.lifecycle_status !== 'ACTIVE')
+      );
+      const pairs = [];
+      const seen = new Set();
+      for (const m of state.memories) {
+        for (const c of (m.conflicts_with || [])) {
+          const key = [m.id, c.memory_id].sort().join('::');
+          if (!seen.has(key)) {
+            seen.add(key);
+            pairs.push({ a: m, b: c });
+          }
+        }
+      }
+
+      badge.textContent = `${pairs.length} active`;
+      if (pairs.length === 0) {
+        container.innerHTML = '<div class="col-span-full rounded-xl border border-slate-800 bg-obsidian/60 p-4 text-xs text-slate-400">No active policy conflicts in current role scope.</div>';
+        return;
+      }
+
+      container.innerHTML = pairs.map(({ a, b }) => `
+        <div class="rounded-xl border border-rose-500/35 bg-rose-950/20 p-4">
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <span class="rounded-md bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-300">HIGH CONFLICT</span>
+            <span class="text-[11px] text-slate-400">${escapeHtml(a.date)}</span>
+          </div>
+          <p class="text-xs font-semibold text-white">${escapeHtml(a.title)}</p>
+          <p class="mt-0.5 text-[11px] text-rose-200">vs. ${escapeHtml(b.title)}</p>
+          <p class="mt-2 text-xs leading-relaxed text-slate-300">${escapeHtml(b.reason)}</p>
+        </div>
+      `).join('');
+    }
+
+    function renderTimeline() {
+      const list = document.getElementById('timelineList');
+      const filterVal = document.getElementById('statusFilter').value;
+      const items = state.memories.filter(m => filterVal === 'ALL' || m.lifecycle_status === filterVal);
+
+      document.getElementById('timelineStats').textContent =
+        `${items.length} shown (${state.counts.active || 0} active · ${state.counts.superseded || 0} superseded · ${state.counts.conflicting || 0} conflicting)`;
+
+      if (!items.length) {
+        list.innerHTML = '<div class="rounded-xl border border-slate-800 bg-obsidian/60 p-6 text-center text-xs text-slate-400">No memories match the current role and status filters.</div>';
+        return;
+      }
+
+      list.innerHTML = items.map(m => {
+        const roles = (m.role_visibility || []).map(r => `<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(r)}</span>`).join('');
+        const supNote = m.superseded_by
+          ? `<div class="mt-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-1.5 text-[11px] text-amber-200">Superseded by memory <code class="font-semibold">${escapeHtml(m.superseded_by)}</code></div>`
+          : '';
+        const conflictNote = (m.conflicts_with && m.conflicts_with.length)
+          ? `<div class="mt-2 rounded-lg border border-rose-500/30 bg-rose-950/20 px-3 py-1.5 text-[11px] text-rose-200">Conflicts with: ${m.conflicts_with.map(c => escapeHtml(c.title)).join('; ')}</div>`
+          : '';
+        const decisions = (m.key_decisions || []).map(d => `<li class="ml-4 list-disc text-slate-300">${escapeHtml(d)}</li>`).join('');
+
+        return `
+          <div class="rounded-xl border border-slate-800 bg-obsidian/70 p-4 transition hover:border-slate-700">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  ${statusBadge(m.lifecycle_status)}
+                  <span class="rounded bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">${escapeHtml(m.project)}</span>
+                  <span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">${escapeHtml(m.doc_type)}</span>
+                  <span class="text-[11px] text-slate-400">${escapeHtml(m.date)} · ${escapeHtml(m.author)}</span>
+                </div>
+                <h4 class="mt-1.5 text-sm font-semibold text-white">${escapeHtml(m.title)}</h4>
+              </div>
+              <span class="font-mono text-[11px] text-slate-500">${escapeHtml(m.id)}</span>
+            </div>
+            <p class="mt-2 text-xs leading-relaxed text-slate-300">${escapeHtml(m.summary)}</p>
+            ${supNote}
+            ${conflictNote}
+            <details class="mt-3 text-xs">
+              <summary class="cursor-pointer font-medium text-indigo-300 hover:text-indigo-200">Inspect Decisions &amp; Source Excerpt</summary>
+              <div class="mt-2 space-y-2 rounded-lg border border-slate-800 bg-panel p-3">
+                ${decisions ? `<div><p class="mb-1 text-[11px] font-semibold uppercase text-slate-400">Key Decisions</p><ul class="space-y-1 text-xs">${decisions}</ul></div>` : ''}
+                <div>
+                  <p class="mb-1 text-[11px] font-semibold uppercase text-slate-400">Role Visibility</p>
+                  <div class="flex flex-wrap gap-1">${roles}</div>
+                </div>
+                <div>
+                  <p class="mb-1 text-[11px] font-semibold uppercase text-slate-400">Document Text</p>
+                  <pre class="scrollbar-thin max-h-48 overflow-auto whitespace-pre-wrap rounded bg-obsidian p-2.5 text-[11px] text-slate-300">${escapeHtml(m.raw_text || '')}</pre>
+                </div>
+              </div>
+            </details>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== TAB SWITCHING ====================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('border-indigo-500', 'text-white', 'font-semibold');
+          b.classList.add('border-transparent', 'text-slate-400', 'font-medium');
+        });
+        btn.classList.add('border-indigo-500', 'text-white', 'font-semibold');
+        btn.classList.remove('border-transparent', 'text-slate-400', 'font-medium');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${target}`).classList.remove('hidden');
+      });
+    });
+
+    // ==================== ROLE FILTER & RESET ====================
+    document.getElementById('roleFilter').addEventListener('change', async (e) => {
+      state.role = e.target.value;
+      document.getElementById('chatRoleIndicator').textContent = `Scope: ${state.role}`;
+      await fetchMemories();
+      showToast(`Filtered views to role scope: ${state.role}`);
+    });
+
+    document.getElementById('statusFilter').addEventListener('change', renderTimeline);
+
+    document.getElementById('resetDemoBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('resetDemoBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/reset', { method: 'POST' });
+        if (!res.ok) throw new Error('Reset failed');
+        document.getElementById('ingestResults').classList.add('hidden');
+        document.getElementById('ingestEmptyState').classList.remove('hidden');
+        document.getElementById('ingestText').value = '';
+        state.selectedFile = null;
+        document.getElementById('selectedFileName').textContent = 'Supports .pdf (PyMuPDF), .md, .txt';
+        await Promise.all([fetchHealth(), fetchMemories()]);
+        showToast('Demo memory restored to clean 11-doc NovaPay baseline.', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // ==================== TAB 1: INGEST & CONFLICT HUB ====================
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('border-indigo-500', 'bg-indigo-950/30');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('border-indigo-500', 'bg-indigo-950/30');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('border-indigo-500', 'bg-indigo-950/30');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        state.selectedFile = e.dataTransfer.files[0];
+        document.getElementById('selectedFileName').textContent = `Selected: ${state.selectedFile.name}`;
+      }
+    });
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        state.selectedFile = e.target.files[0];
+        document.getElementById('selectedFileName').textContent = `Selected: ${state.selectedFile.name}`;
+      }
+    });
+
+    document.getElementById('loadDemoNoteBtn').addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/demo-note');
+        const data = await res.json();
+        state.selectedFile = null;
+        document.getElementById('selectedFileName').textContent = `Loaded live sample: ${data.filename}`;
+        document.getElementById('ingestText').value = data.content || '';
+        document.getElementById('ingestProject').value = 'Project Atlas';
+        document.getElementById('ingestAuthor').value = 'Devon Brooks';
+        showToast('Loaded Doc #12 (Atlas Checkout Latency Note). Click "Ingest & Analyze Memory".');
+      } catch (err) {
+        showToast('Failed to load live demo note.', 'error');
+      }
+    });
+
+    document.getElementById('loadConflictDemoBtn').addEventListener('click', () => {
+      state.selectedFile = null;
+      document.getElementById('selectedFileName').textContent = 'Loaded sample conflict draft';
+      document.getElementById('ingestText').value = SAMPLE_CONFLICT_DRAFT;
+      document.getElementById('ingestProject').value = 'Project Atlas';
+      document.getElementById('ingestAuthor').value = 'Devon Brooks';
+      showToast('Loaded Friday Auto-Deploy conflict draft. Click "Ingest & Analyze Memory".', 'warn');
+    });
+
+    document.getElementById('toggleRawJsonBtn').addEventListener('click', () => {
+      document.getElementById('extractedRawJson').classList.toggle('hidden');
+    });
+
+    document.getElementById('ingestSubmitBtn').addEventListener('click', async () => {
+      const text = document.getElementById('ingestText').value.trim();
+      const project = document.getElementById('ingestProject').value.trim();
+      const author = document.getElementById('ingestAuthor').value.trim();
+
+      if (!state.selectedFile && !text) {
+        showToast('Upload a PDF/MD file or paste document text first.', 'warn');
+        return;
+      }
+
+      const btn = document.getElementById('ingestSubmitBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span>Analyzing with deepseek-v4-flash &amp; qwen3.5-397b...</span>';
+
+      try {
+        const formData = new FormData();
+        if (state.selectedFile) formData.append('file', state.selectedFile);
+        if (text) formData.append('text', text);
+        if (project) formData.append('project', project);
+        if (author) formData.append('author', author);
+        if (state.role && state.role !== 'All Roles') formData.append('role', state.role);
+
+        const res = await fetch('/api/ingest', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Ingestion error');
+
+        renderIngestResults(data);
+        await Promise.all([fetchHealth(), fetchMemories()]);
+        showToast('Document ingested and indexed into organizational memory.', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>Ingest &amp; Analyze Memory</span>';
+      }
+    });
+
+    function renderIngestResults(data) {
+      document.getElementById('ingestEmptyState').classList.add('hidden');
+      document.getElementById('ingestResults').classList.remove('hidden');
+
+      const alert = data.conflict_alert || {};
+      const status = (alert.status || 'NEW').toUpperCase();
+      const banner = document.getElementById('conflictAlertBanner');
+
+      const styleMap = {
+        CONFLICT: 'border-rose-500/60 bg-rose-950/40 text-rose-100',
+        SUPERSEDES: 'border-amber-500/60 bg-amber-950/40 text-amber-100',
+        EXTENDS: 'border-indigo-500/50 bg-indigo-950/30 text-indigo-100',
+        NEW: 'border-emerald-500/40 bg-emerald-950/25 text-emerald-100',
+      };
+      banner.className = `rounded-2xl border p-4 ${styleMap[status] || styleMap.NEW}`;
+      banner.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            ${statusBadge(status)}
+            <span class="text-sm font-semibold">${
+              status === 'CONFLICT'
+                ? 'Policy / Architecture Conflict Detected'
+                : status === 'SUPERSEDES'
+                ? 'Supersedes Prior Organizational Decision'
+                : status === 'EXTENDS'
+                ? 'Extends Existing Organizational Knowledge'
+                : 'Verified New Organizational Memory'
+            }</span>
+          </div>
+          ${alert.severity ? `<span class="text-[11px] font-semibold uppercase opacity-80">Severity: ${escapeHtml(alert.severity)}</span>` : ''}
+        </div>
+        ${alert.target_title ? `<p class="mt-2 text-xs font-medium opacity-90">Target Record: <span class="underline">${escapeHtml(alert.target_title)}</span> ${alert.target_date ? `(${escapeHtml(alert.target_date)})` : ''}</p>` : ''}
+        <p class="mt-1.5 text-xs leading-relaxed opacity-95">${escapeHtml(alert.explanation || '')}</p>
+        ${alert.recommended_action ? `<p class="mt-2 rounded-lg bg-black/25 px-3 py-2 text-[11px]"><strong>Recommended Action:</strong> ${escapeHtml(alert.recommended_action)}</p>` : ''}
+      `;
+
+      // Auto-triggered Forgotten Knowledge card
+      const fk = data.forgotten_knowledge || {};
+      const matches = fk.matches || [];
+      const fkContainer = document.getElementById('autoRadarContainer');
+      const fkCards = document.getElementById('autoRadarCards');
+      if (matches.length > 0) {
+        fkContainer.classList.remove('hidden');
+        fkCards.innerHTML = matches.map(m => renderRadarCardHtml(m)).join('');
+      } else {
+        fkContainer.classList.add('hidden');
+      }
+
+      // Extracted JSON summary
+      const ext = data.extracted || {};
+      const tagsHtml = (ext.tags || []).map(t => `<span class="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">#${escapeHtml(t)}</span>`).join('');
+      const decisionsHtml = (ext.key_decisions || []).map(d => `<li class="ml-4 list-disc text-slate-300">${escapeHtml(d)}</li>`).join('');
+      document.getElementById('extractedSummaryView').innerHTML = `
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div class="rounded-lg bg-obsidian p-2.5"><span class="block text-[10px] uppercase text-slate-500">Project</span><span class="font-semibold text-indigo-300">${escapeHtml(ext.project)}</span></div>
+          <div class="rounded-lg bg-obsidian p-2.5"><span class="block text-[10px] uppercase text-slate-500">Doc Type</span><span class="font-semibold text-slate-200">${escapeHtml(ext.doc_type)}</span></div>
+          <div class="rounded-lg bg-obsidian p-2.5"><span class="block text-[10px] uppercase text-slate-500">Date</span><span class="font-semibold text-slate-200">${escapeHtml(ext.date)}</span></div>
+          <div class="rounded-lg bg-obsidian p-2.5"><span class="block text-[10px] uppercase text-slate-500">Author</span><span class="font-semibold text-slate-200">${escapeHtml(ext.author)}</span></div>
+        </div>
+        <div>
+          <p class="font-semibold text-white">${escapeHtml(ext.title)}</p>
+          <p class="mt-1 leading-relaxed text-slate-300">${escapeHtml(ext.summary)}</p>
+        </div>
+        ${decisionsHtml ? `<div><p class="mb-1 text-[11px] font-semibold uppercase text-slate-400">Key Decisions / Findings</p><ul class="space-y-1">${decisionsHtml}</ul></div>` : ''}
+        <div class="flex flex-wrap gap-1.5 pt-1">${tagsHtml}</div>
+      `;
+      document.getElementById('extractedRawJson').textContent = JSON.stringify(ext, null, 2);
+    }
+
+    function renderRadarCardHtml(m) {
+      const pct = Math.round((m.similarity_score || 0.85) * 100);
+      return `
+        <div class="rounded-xl border border-cyan-500/30 bg-obsidian/80 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="rounded bg-indigo-500/20 px-2 py-0.5 font-semibold text-indigo-200">${escapeHtml(m.source_project)}</span>
+              <span class="text-slate-500">→</span>
+              <span class="rounded bg-cyan-500/20 px-2 py-0.5 font-semibold text-cyan-200">${escapeHtml(m.target_project)}</span>
+            </div>
+            <span class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">${pct}% Match</span>
+          </div>
+          <h4 class="mt-2 text-sm font-semibold text-white">${escapeHtml(m.headline)}</h4>
+          <p class="mt-1 text-xs leading-relaxed text-slate-300">${escapeHtml(m.why_it_matters)}</p>
+          <div class="mt-2.5 rounded-lg border border-emerald-500/25 bg-emerald-950/20 px-3 py-2 text-xs text-emerald-200">
+            <strong>Proven Fix / Action:</strong> ${escapeHtml(m.recommended_action)}
+          </div>
+          <p class="mt-2 font-mono text-[11px] text-cyan-300">${escapeHtml(m.citation)}</p>
+        </div>
+      `;
+    }
+
+    // ==================== TAB 2: ASK ECHO CHAT ====================
+    function appendChatMessage(role, htmlBody) {
+      const box = document.getElementById('chatMessages');
+      const wrap = document.createElement('div');
+      wrap.className = role === 'user' ? 'flex justify-end' : 'flex justify-start';
+      wrap.innerHTML = htmlBody;
+      box.appendChild(wrap);
+      box.scrollTop = box.scrollHeight;
+      return wrap;
+    }
+
+    async function sendChatQuestion(question) {
+      const q = (question || '').trim();
+      if (!q) return;
+      document.getElementById('chatInput').value = '';
+
+      appendChatMessage(
+        'user',
+        `<div class="max-w-2xl rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2.5 text-xs font-medium text-white shadow">${escapeHtml(q)}</div>`
+      );
+
+      const loadingEl = appendChatMessage(
+        'assistant',
+        `<div class="max-w-3xl rounded-2xl rounded-bl-sm border border-slate-800 bg-panel px-4 py-3 text-xs text-slate-400">Searching verified NovaPay memory with deepseek-v4-flash...</div>`
+      );
+
+      const submitBtn = document.getElementById('chatSubmitBtn');
+      submitBtn.disabled = true;
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q, role: state.role }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Chat error');
+
+        const isRefusal = Boolean(data.refused);
+        const sources = data.sources || [];
+
+        const formattedAnswer = escapeHtml(data.answer || '').replace(
+          /\[([^\[\]\|]+\|\s*[0-9]{4}-[0-9]{2}-[0-9]{2})\]/g,
+          '<span class="mx-0.5 inline-block rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] text-indigo-200 ring-1 ring-indigo-500/30">[$1]</span>'
+        ).replace(/\n/g, '<br>');
+
+        const drawerHtml = sources.length > 0
+          ? `
+            <details class="mt-3 rounded-xl border border-slate-800 bg-obsidian/80 p-2.5">
+              <summary class="cursor-pointer text-[11px] font-semibold text-cyan-300 hover:text-cyan-200">
+                View ${sources.length} Verified Source Citation${sources.length > 1 ? 's' : ''}
+              </summary>
+              <div class="mt-2.5 space-y-2">
+                ${sources.map(s => `
+                  <div class="rounded-lg border border-slate-800 bg-panel p-2.5 text-[11px]">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="font-semibold text-white">[${escapeHtml(s.title)} | ${escapeHtml(s.date)}]</span>
+                      ${statusBadge(s.lifecycle_status)}
+                    </div>
+                    <p class="mt-1 text-slate-400">${escapeHtml(s.project)} · ${escapeHtml(s.doc_type)}</p>
+                    <p class="mt-1 text-slate-300">${escapeHtml(s.summary)}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </details>
+          `
+          : '';
+
+        loadingEl.innerHTML = `
+          <div class="max-w-3xl rounded-2xl rounded-bl-sm border ${isRefusal ? 'border-amber-500/40 bg-amber-950/20' : 'border-slate-800 bg-panel'} px-4 py-3 text-xs leading-relaxed text-slate-200 shadow">
+            <div class="mb-1.5 flex items-center gap-2">
+              <span class="text-[10px] font-bold uppercase tracking-wider ${isRefusal ? 'text-amber-300' : 'text-emerald-300'}">
+                ${isRefusal ? 'Grounded Refusal Guardrail' : 'Verified Memory Response'}
+              </span>
+            </div>
+            <div>${formattedAnswer}</div>
+            ${drawerHtml}
+          </div>
+        `;
+      } catch (err) {
+        loadingEl.innerHTML = `<div class="max-w-2xl rounded-2xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200">${escapeHtml(err.message)}</div>`;
+      } finally {
+        submitBtn.disabled = false;
+        const box = document.getElementById('chatMessages');
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendChatQuestion(document.getElementById('chatInput').value);
+    });
+
+    document.querySelectorAll('.chat-preset').forEach(btn => {
+      btn.addEventListener('click', () => sendChatQuestion(btn.dataset.question));
+    });
+
+    // ==================== TAB 3: FORGOTTEN KNOWLEDGE RADAR ====================
+    async function runRadarScan(custom = false) {
+      const btn = custom ? document.getElementById('runContextRadarBtn') : document.getElementById('runFullRadarBtn');
+      const grid = document.getElementById('radarResultsGrid');
+      const summaryBanner = document.getElementById('radarSummaryBanner');
+      btn.disabled = true;
+      grid.innerHTML = '<div class="col-span-full rounded-2xl border border-slate-800 bg-panel p-8 text-center text-xs text-slate-400">Scanning cross-project memories with deepseek-v4-flash...</div>';
+
+      try {
+        const body = { role: state.role };
+        if (custom) {
+          body.project = document.getElementById('radarProject').value.trim() || null;
+          body.context = document.getElementById('radarContext').value.trim() || null;
+        }
+        const res = await fetch('/api/discover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Radar scan failed');
+
+        if (data.scan_summary) {
+          summaryBanner.textContent = data.scan_summary;
+          summaryBanner.classList.remove('hidden');
+        }
+        const matches = data.matches || [];
+        grid.innerHTML = matches.length
+          ? matches.map(m => renderRadarCardHtml(m)).join('')
+          : '<div class="col-span-full rounded-2xl border border-slate-800 bg-panel p-6 text-center text-xs text-slate-400">No relevant cross-project matches found for that context.</div>';
+      } catch (err) {
+        grid.innerHTML = `<div class="col-span-full rounded-xl border border-rose-500/40 bg-rose-950/30 p-4 text-xs text-rose-200">${escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('runFullRadarBtn').addEventListener('click', () => runRadarScan(false));
+    document.getElementById('runContextRadarBtn').addEventListener('click', () => runRadarScan(true));
+
+    // ==================== TAB 4: AI EVALUATION ====================
+    function renderEvalResults(report) {
+      if (!report) return;
+      document.getElementById('evalEmpty').classList.add('hidden');
+      document.getElementById('evalDashboard').classList.remove('hidden');
+
+      document.getElementById('evalKpis').innerHTML = `
+        <div class="rounded-xl border border-slate-800 bg-obsidian p-3.5">
+          <p class="text-[10px] font-semibold uppercase text-slate-400">Overall Score</p>
+          <p class="mt-1 text-2xl font-bold text-white">${escapeHtml(report.overall_score)}<span class="text-sm text-slate-400">/100</span></p>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-obsidian p-3.5">
+          <p class="text-[10px] font-semibold uppercase text-slate-400">Pass Rate</p>
+          <p class="mt-1 text-2xl font-bold text-emerald-400">${escapeHtml(report.pass_rate)}%</p>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-obsidian p-3.5">
+          <p class="text-[10px] font-semibold uppercase text-slate-400">Cases Passed</p>
+          <p class="mt-1 text-2xl font-bold text-indigo-300">${escapeHtml(report.passed)} / ${escapeHtml(report.total)}</p>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-obsidian p-3.5">
+          <p class="text-[10px] font-semibold uppercase text-slate-400">Judge Model</p>
+          <p class="mt-1 truncate font-mono text-sm font-semibold text-violet-300">${escapeHtml(report.judge_model)}</p>
+        </div>
+      `;
+
+      const cats = report.category_breakdown || {};
+      document.getElementById('evalCategories').innerHTML = Object.entries(cats)
+        .map(([k, v]) => `<span class="rounded-lg border border-slate-700 bg-obsidian px-2.5 py-1 text-[11px] text-slate-300">${escapeHtml(k)}: <strong class="text-white">${escapeHtml(v)}</strong></span>`)
+        .join('');
+
+      document.getElementById('evalTableBody').innerHTML = (report.cases || []).map(c => `
+        <tr class="hover:bg-slate-800/30">
+          <td class="px-3 py-2.5 font-medium text-white">${escapeHtml(c.name)}</td>
+          <td class="px-3 py-2.5 text-slate-300">${escapeHtml(c.category)}</td>
+          <td class="px-3 py-2.5">
+            ${c.passed
+              ? '<span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">PASS</span>'
+              : '<span class="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">FAIL</span>'}
+          </td>
+          <td class="px-3 py-2.5 font-mono text-slate-200">${escapeHtml(c.score)}</td>
+          <td class="px-3 py-2.5 text-slate-400">${escapeHtml(c.details)}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('runEvalBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('runEvalBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span>Running 10 Cases (qwen3.5-397b)...</span>';
+      try {
+        const res = await fetch('/api/evaluate', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Evaluation failed');
+        state.lastEval = data;
+        renderEvalResults(data);
+        showToast(`Evaluation complete: ${data.passed}/${data.total} passed (${data.overall_score}/100).`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>Run 10-Case Evaluation</span>';
+      }
+    });
+
+    // ==================== BOOT ====================
+    (async () => {
+      await Promise.all([fetchHealth(), fetchMemories()]);
+    })();
+  </script>
+</body>
+</html>

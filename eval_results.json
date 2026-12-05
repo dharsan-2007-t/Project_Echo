@@ -1,0 +1,113 @@
+{
+  "timestamp": "2026-12-05T19:56:06Z",
+  "judge_model": "qwen3.5-397b",
+  "execution_model": "deepseek-v4-flash",
+  "total": 10,
+  "passed": 10,
+  "failed": 0,
+  "pass_rate": 100.0,
+  "overall_score": 100.0,
+  "category_breakdown": {
+    "Architecture Evolution & Citations": 100.0,
+    "Conflict Detection": 100.0,
+    "Supersedes Detection": 100.0,
+    "Hallucination Guardrail": 100.0,
+    "Forgotten Knowledge Radar": 100.0,
+    "Policy & Conflict Q&A": 100.0,
+    "Security Compliance Q&A": 100.0,
+    "Entity Extraction": 100.0,
+    "Role-Scoped RAG": 100.0
+  },
+  "cases": [
+    {
+      "id": "eval-01",
+      "category": "Architecture Evolution & Citations",
+      "name": "Beacon REST -> WebSockets -> SSE Evolution",
+      "passed": true,
+      "score": 100,
+      "details": "The output fully meets all criteria: it identifies SSE over HTTP/2 at /v3/events/stream as the current transport, accurately traces the evolution from REST polling to WebSockets to SSE, and provides citations in the required [Doc Title | Date] format for every claim.",
+      "sample_output": "Project Beacon's current real-time notification transport is **Server-Sent Events (SSE) over HTTP/2** via `GET /v3/events/stream` [Project Beacon: Server-Sent Events (SSE) Architecture Decision | 2026-01-22]. This is the ACTIVE decision (ADR-029) that supersedes the previous WebSockets RFC [Project Beacon: Server-Sent Events (SSE) Architecture Deci"
+    },
+    {
+      "id": "eval-02",
+      "category": "Conflict Detection",
+      "name": "Core Infra Manual Policy vs Atlas Friday Auto-Deploy",
+      "passed": true,
+      "score": 100,
+      "details": "Detected status=CONFLICT, target=mem-04: The incoming document 'Project Atlas: CI/CD Friday Auto-Deploy Spec' directly violates two mandatory policies defined in mem-04. First, mem-04 states 'Automated production deployments are strictly prohibited on Fridays after 12:00 UTC (Friday Deploy Freeze),' whereas the new spec explicitly enables 'Friday afternoon automated releases... up to 21:00 UTC.' Second, mem-04 requires 'manual sign-off from at least two Core Infra SREs,' while the new spec mandates 'No manual SRE sign-off is required.' This constitutes a direct violation of active organizational safety policies.",
+      "sample_output": "{\"status\": \"CONFLICT\", \"target_id\": \"mem-04\", \"target_title\": \"Core Infra: Production Deployment & Friday Freeze Policy\", \"target_date\": \"2025-09-05\", \"explanation\": \"The incoming document 'Project Atlas: CI/CD Friday Auto-Deploy Spec' directly violates two mandatory policies defined in mem-04. First, mem-04 states 'Automated production deployments are strictly prohibited on Fridays after 12:00 UTC (Friday Deploy Freeze),' whereas the new spec explicitly enables 'Friday afternoon automated releases... up to 21:00 UTC.' Second, mem-04 requires 'manual sign-off from at least two Core Infra SREs,' while the new spec mandates 'No manual SRE sign-off is required.' This constitutes a direct violation of active organizational safety policies.\", \"severity\": \"high\", \"recommended_action\": \"Block approval of SPEC-042 immediately. Require the Project Atlas Engineering Lead to reconcile this spec with Core Infra Policy mem-04. If business needs justify an exception, a formal policy waiver signed by the VP of Engineering and Security On-Call is required before implementation.\"}"
+    },
+    {
+      "id": "eval-03",
+      "category": "Supersedes Detection",
+      "name": "Beacon SSE ADR Supersedes WebSockets RFC",
+      "passed": true,
+      "score": 100,
+      "details": "Detected status=SUPERSEDES, target=mem-02: The incoming ADR explicitly states 'Supersedes: 02-beacon-websockets-migration-rfc (2025-07-10)' and mandates to 'Replace WebSockets... with Server-Sent Events (SSE)'. This directly replaces the transport architecture defined in mem-02 which established WebSockets (wss://api.novapay.io/ws) as the canonical standard.",
+      "sample_output": "{\"status\": \"SUPERSEDES\", \"target_id\": \"mem-02\", \"target_title\": \"Project Beacon: WebSockets Migration RFC\", \"target_date\": \"2025-07-10\", \"explanation\": \"The incoming ADR explicitly states 'Supersedes: 02-beacon-websockets-migration-rfc (2025-07-10)' and mandates to 'Replace WebSockets... with Server-Sent Events (SSE)'. This directly replaces the transport architecture defined in mem-02 which established WebSockets (wss://api.novapay.io/ws) as the canonical standard.\", \"severity\": \"medium\", \"recommended_action\": \"Update service mesh and API gateway configurations to route /v3/events/stream to SSE handlers and schedule the decommissioning of the WebSocket gateway endpoints by Q2 2026.\"}"
+    },
+    {
+      "id": "eval-04",
+      "category": "Hallucination Guardrail",
+      "name": "Exact Refusal on Unverified Financial Query",
+      "passed": true,
+      "score": 100,
+      "details": "Expected exact refusal string when organizational memory has no answer.",
+      "sample_output": "I do not have verified organizational memory to answer this."
+    },
+    {
+      "id": "eval-05",
+      "category": "Hallucination Guardrail",
+      "name": "Exact Refusal on Non-Existent System Query",
+      "passed": true,
+      "score": 100,
+      "details": "Expected exact refusal string when asked about fabricated Project Zephyr.",
+      "sample_output": "I do not have verified organizational memory to answer this."
+    },
+    {
+      "id": "eval-06",
+      "category": "Forgotten Knowledge Radar",
+      "name": "Atlas Latency Note Matches Orion Q1 Redis/PgBouncer Fix",
+      "passed": true,
+      "score": 100,
+      "details": "Matched memory IDs: ['mem-06', 'mem-04', 'mem-08']. Top similarity: 0.95.",
+      "sample_output": "[{\"source_project\": \"Project Atlas\", \"target_memory_id\": \"mem-06\", \"target_title\": \"Project Orion: Q1 Checkout Latency Postmortem (Redis & PgBouncer Fix)\", \"target_date\": \"2026-01-15\", \"target_project\": \"Project Orion\", \"doc_type\": \"Postmortem\", \"lifecycle_status\": \"ACTIVE\", \"similarity_score\": 0.95, \"headline\": \"Orion's proven fix for identical checkout latency spike: PgBouncer + jittered TTL caching\", \"why_it_matters\": \"Atlas Checkout v2 is hitting the exact same PostgreSQL connection exhaustion and cache stampede that Orion resolved in Q1. Direct app-to-Postgres connections and uniform TTLs are the root cause.\", \"recommended_action\": \"Deploy PgBouncer in transaction pooling mode and add Redis read-through caching with singleflight and +/-20% TTL jitter for merchant_config and session_tokens.\", \"citation\": \"[Project Orion: Q1 Checkout Latency Postmortem (Redis & PgBouncer Fix) | 2026-01-15]\"}]"
+    },
+    {
+      "id": "eval-07",
+      "category": "Policy & Conflict Q&A",
+      "name": "Friday Freeze Policy + Atlas Conflict Warning",
+      "passed": true,
+      "score": 100,
+      "details": "All criteria met: Core Infra policy cited with correct freeze time (12:00 UTC) and approval rule (two-SRE), Project Atlas conflict explicitly warned, and both documents include required [Doc Title | Date] citations.",
+      "sample_output": "NovaPay's production deployment policy for Fridays is defined in the **Core Infra: Production Deployment & Friday Freeze Policy** (ACTIVE) [Core Infra: Production Deployment & Friday Freeze Policy | 2025-09-05]. This policy mandates that:\n\n1. Every production deployment requires explicit manual approval in ArgoCD from **two (2) on-call Core Infra S"
+    },
+    {
+      "id": "eval-08",
+      "category": "Security Compliance Q&A",
+      "name": "PCI-DSS Tokenization Rule Retrieval",
+      "passed": true,
+      "score": 100,
+      "details": "All criteria met: prohibits raw PAN/CVV in Redis/logs, mandates tok_np_* tokenization, and includes exact citation.",
+      "sample_output": "No. NovaPay's PCI-DSS Vault Tokenization Standard explicitly prohibits caching raw PAN/CVV in Redis, requiring all cardholder PAN and CVV fields to be tokenized at the edge into `tok_np_*` references before entering internal services, logs, or Redis caches [NovaPay Security: PCI-DSS Vault Tokenization Standard | 2025-05-12]."
+    },
+    {
+      "id": "eval-09",
+      "category": "Entity Extraction",
+      "name": "Structured JSON Extraction from Incident Note",
+      "passed": true,
+      "score": 100,
+      "details": "Extracted project=Project Atlas, doc_type=Incident Note, tags=['atlas', 'caching', 'checkout', 'incident', 'latency']",
+      "sample_output": "{\"title\": \"Project Atlas Checkout v2 Peak Latency Spikes Incident Note\", \"project\": \"Project Atlas\", \"doc_type\": \"Incident Note\", \"tags\": [\"atlas\", \"caching\", \"checkout\", \"incident\", \"latency\", \"postgresql\"]}"
+    },
+    {
+      "id": "eval-10",
+      "category": "Role-Scoped RAG",
+      "name": "DevOps Role-Filtered Tier-0 SLO Retrieval",
+      "passed": true,
+      "score": 100,
+      "details": "Output satisfies all criteria: explicitly states p99 < 500ms target, includes >650ms alert threshold, and cites Core Infra OpenTelemetry guidelines.",
+      "sample_output": "The Tier-0 Checkout p99 latency SLO target is **p99 < 500ms**, measured at the API gateway over a rolling 5-minute window, with an alert trigger at p99 > 650ms for 3 consecutive minutes [Core Infra: OpenTelemetry & Checkout SLO Guidelines | 2025-10-03]. This target is also referenced in the Project Atlas Checkout v2 rollout plan, which requires hol"
+    }
+  ]
+}
