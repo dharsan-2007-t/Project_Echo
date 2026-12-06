@@ -449,14 +449,31 @@ st.markdown(
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
+    :root, .stApp {{
+        color-scheme: {'dark' if T['is_dark'] else 'light'};
+        --primary-color: {A['primary']};
+        --background-color: {T['bg_canvas']};
+        --secondary-background-color: {T['bg_card']};
+        --text-color: {T['text_main']};
+    }}
+
     html, body, [class*="css"] {{
         font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         color: {T['text_main']};
     }}
 
-    .stApp {{
-        background-color: {T['bg_canvas']};
-        color: {T['text_main']};
+    .stApp,
+    [data-testid="stAppViewContainer"],
+    [data-testid="stMain"] {{
+        background-color: {T['bg_canvas']} !important;
+        color: {T['text_main']} !important;
+    }}
+
+    [data-testid="stBottom"],
+    [data-testid="stBottom"] > div,
+    [data-testid="stBottomBlockContainer"] {{
+        background-color: {T['bg_canvas']} !important;
+        color: {T['text_main']} !important;
     }}
 
     /* Hide ONLY Streamlit's right-side toolbar icons (GitHub, Deploy, Menu) & footer; keep stExpandSidebarButton visible! */
@@ -514,9 +531,48 @@ st.markdown(
         color: {T['text_soft']} !important;
     }}
 
+    /* Settings Dialog & Portaled Overlays (immune to OS/Incognito dark mode) */
+    [data-testid="stDialog"] div[role="dialog"],
+    div[role="dialog"][aria-modal="true"] {{
+        background-color: {T['bg_card']} !important;
+        color: {T['text_main']} !important;
+        border: 1px solid {T['border_strong']} !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.24) !important;
+    }}
+    div[role="dialog"] header,
+    div[role="dialog"] [data-testid="stDialogHeader"],
+    div[role="dialog"] [data-testid="stDialogHeader"] * {{
+        background-color: transparent !important;
+        color: {T['text_main']} !important;
+    }}
+    div[role="dialog"] button[aria-label="Close"] svg {{
+        fill: {T['text_main']} !important;
+        color: {T['text_main']} !important;
+    }}
+    div[role="dialog"] h1, div[role="dialog"] h2, div[role="dialog"] h3,
+    div[role="dialog"] h4, div[role="dialog"] strong,
+    div[role="dialog"] .stMarkdown p, div[role="dialog"] .stMarkdown li {{
+        color: {T['text_main']} !important;
+    }}
+    div[role="dialog"] [data-testid="stCaptionContainer"] p {{
+        color: {T['text_soft']} !important;
+    }}
+    button[data-baseweb="tab"],
+    button[data-baseweb="tab"] * {{
+        color: {T['text_muted']} !important;
+        background: transparent !important;
+    }}
+    button[data-baseweb="tab"][aria-selected="true"],
+    button[data-baseweb="tab"][aria-selected="true"] * {{
+        color: {A['primary'] if not T['is_dark'] else '#e0e7ff'} !important;
+    }}
+    [data-baseweb="tab-highlight"] {{
+        background-color: {A['primary']} !important;
+    }}
+
     /* Sidebar */
     section[data-testid="stSidebar"] {{
-        background-color: {T['bg_sidebar']};
+        background-color: {T['bg_sidebar']} !important;
         border-right: 1px solid {T['border']};
     }}
     section[data-testid="stSidebar"] div[role="radiogroup"] {{
@@ -544,22 +600,101 @@ st.markdown(
         color: {T['text_main']} !important;
     }}
 
-    /* Inputs & Dropzone */
-    .stTextInput input, .stTextArea textarea,
+    /* Inputs, Selectboxes, Dropdown Popups, Radios, Checkboxes & Dropzone */
+    [data-baseweb="input"],
+    [data-baseweb="base-input"],
+    [data-baseweb="textarea"],
+    .stTextInput input,
+    .stTextArea textarea,
+    [data-testid="stChatInput"],
+    [data-testid="stChatInput"] > div,
+    [data-testid="stChatInput"] textarea,
     .stSelectbox [data-baseweb="select"] > div,
-    .stMultiSelect [data-baseweb="select"] > div {{
+    .stSelectbox [data-baseweb="select"] > div > div,
+    .stMultiSelect [data-baseweb="select"] > div,
+    .stMultiSelect [data-baseweb="select"] > div > div {{
         background-color: {T['bg_input']} !important;
-        border: 1px solid {T['border_strong']} !important;
-        border-radius: 11px !important;
         color: {T['text_main']} !important;
     }}
-    .stTextInput input::placeholder, .stTextArea textarea::placeholder {{
+    .stSelectbox [data-baseweb="select"] span,
+    .stSelectbox [data-baseweb="select"] input,
+    .stMultiSelect [data-baseweb="select"] span,
+    .stMultiSelect [data-baseweb="select"] input {{
+        color: {T['text_main']} !important;
+    }}
+    .stTextInput [data-baseweb="base-input"],
+    .stTextArea [data-baseweb="textarea"],
+    .stSelectbox [data-baseweb="select"] > div,
+    .stMultiSelect [data-baseweb="select"] > div,
+    [data-testid="stChatInput"] > div {{
+        border: 1px solid {T['border_strong']} !important;
+        border-radius: 11px !important;
+    }}
+    .stSelectbox [data-baseweb="select"] svg,
+    .stMultiSelect [data-baseweb="select"] svg {{
+        fill: {T['text_muted']} !important;
+        color: {T['text_muted']} !important;
+    }}
+    [data-baseweb="popover"],
+    [data-baseweb="popover"] > div,
+    [data-baseweb="menu"],
+    ul[role="listbox"],
+    div[role="listbox"] {{
+        background-color: {T['bg_card']} !important;
+        color: {T['text_main']} !important;
+        border-color: {T['border_strong']} !important;
+    }}
+    [data-baseweb="menu"] li,
+    ul[role="listbox"] li,
+    [role="option"],
+    [role="option"] * {{
+        background-color: transparent !important;
+        color: {T['text_main']} !important;
+    }}
+    [role="option"]:hover,
+    [role="option"][aria-selected="true"] {{
+        background-color: {A['soft']} !important;
+        color: {T['text_main']} !important;
+    }}
+    [data-baseweb="tag"] {{
+        background-color: {A['soft']} !important;
+        border: 1px solid {A['primary']} !important;
+    }}
+    [data-baseweb="tag"] * {{
+        color: {T['text_main']} !important;
+    }}
+    .stTextInput input::placeholder,
+    .stTextArea textarea::placeholder,
+    [data-testid="stChatInput"] textarea::placeholder {{
         color: {T['text_soft']} !important;
     }}
     .stTextInput label, .stTextArea label, .stSelectbox label,
-    .stMultiSelect label, .stRadio label, .stCheckbox label {{
+    .stMultiSelect label, .stRadio label, .stCheckbox label,
+    [data-testid="stWidgetLabel"] label,
+    [data-testid="stWidgetLabel"] p,
+    .stRadio div[role="radiogroup"] label p,
+    .stRadio div[role="radiogroup"] label span,
+    .stCheckbox label p,
+    .stCheckbox label span,
+    label[data-baseweb="checkbox"] p,
+    label[data-baseweb="checkbox"] span,
+    [data-testid="stToggle"] p,
+    [data-testid="stToggle"] span {{
         color: {T['text_main']} !important;
         font-weight: 600 !important;
+    }}
+    .stRadio div[role="radiogroup"] label p,
+    .stCheckbox label p,
+    label[data-baseweb="checkbox"] p,
+    [data-testid="stToggle"] p {{
+        font-weight: 500 !important;
+    }}
+    [data-testid="stFileUploaderDropzone"],
+    [data-testid="stFileUploaderDropzone"] *,
+    [data-testid="stFileUploaderFile"],
+    [data-testid="stFileUploaderFile"] *,
+    [data-testid="stSpinner"] * {{
+        color: {T['text_main']} !important;
     }}
     [data-testid="stFileUploaderDropzone"] {{
         background-color: {T['bg_card_alt']} !important;
@@ -567,6 +702,51 @@ st.markdown(
         border-radius: 16px !important;
         padding: 18px !important;
     }}
+    [data-testid="stFileUploaderDropzone"] button {{
+        background-color: {T['bg_card']} !important;
+        color: {T['text_main']} !important;
+        border: 1px solid {T['border_strong']} !important;
+        border-radius: 10px !important;
+    }}
+
+    /* Code, Links, Tooltips, Alerts, Charts & DataFrames */
+    code {{
+        background-color: {T['bg_card_alt']} !important;
+        color: {A['primary'] if not T['is_dark'] else '#a5b4fc'} !important;
+        padding: 1px 5px;
+        border-radius: 5px;
+        border: 1px solid {T['border']};
+    }}
+    pre, pre code {{
+        background-color: {T['bg_card_alt']} !important;
+        color: {T['text_main']} !important;
+    }}
+    .stMarkdown a {{
+        color: {A['primary'] if not T['is_dark'] else '#93c5fd'} !important;
+    }}
+    [data-testid="stTooltipContent"],
+    div[role="tooltip"] {{
+        background-color: {T['bg_card']} !important;
+        color: {T['text_main']} !important;
+        border: 1px solid {T['border_strong']} !important;
+    }}
+    div[role="dialog"] [data-testid="stAlert"] p,
+    div[role="dialog"] [data-testid="stAlert"] li,
+    div[role="dialog"] [data-testid="stAlert"] strong,
+    [data-testid="stAlert"] p,
+    [data-testid="stAlert"] li,
+    [data-testid="stAlert"] strong {{
+        color: #0f172a !important;
+    }}
+    {"""
+    [data-testid="stVegaLiteChart"],
+    [data-testid="stArrowVegaLiteChart"],
+    [data-testid="stJson"] {{
+        background-color: #ffffff !important;
+        border-radius: 12px !important;
+        padding: 10px !important;
+    }}
+    """ if T['is_dark'] else ""}
 
     /* Buttons */
     .stButton > button, .stDownloadButton > button {{
@@ -579,6 +759,9 @@ st.markdown(
         box-shadow: {T['shadow']};
         transition: transform 0.14s ease, border-color 0.14s ease !important;
     }}
+    .stButton > button *, .stDownloadButton > button * {{
+        color: {T['text_main']} !important;
+    }}
     .stButton > button:hover, .stDownloadButton > button:hover {{
         transform: translateY(-1px);
         border-color: {A['primary']} !important;
@@ -588,16 +771,31 @@ st.markdown(
         border-color: {A['primary']} !important;
         color: #ffffff !important;
     }}
+    .stButton > button[kind="primary"] *, .stDownloadButton > button[kind="primary"] * {{
+        color: #ffffff !important;
+    }}
     .stButton > button[kind="primary"]:hover, .stDownloadButton > button[kind="primary"]:hover {{
         background-color: {A['hover']} !important;
     }}
 
-    /* Expanders & Chat */
+    /* Expanders, Metrics & Chat */
     [data-testid="stExpander"] {{
         background-color: {T['bg_card']} !important;
         border: 1px solid {T['border']} !important;
         border-radius: 14px !important;
         box-shadow: {T['shadow']};
+    }}
+    [data-testid="stExpander"] summary,
+    [data-testid="stExpander"] summary * {{
+        color: {T['text_main']} !important;
+    }}
+    [data-testid="stMetricValue"],
+    [data-testid="stMetricValue"] * {{
+        color: {T['text_main']} !important;
+    }}
+    [data-testid="stMetricLabel"],
+    [data-testid="stMetricLabel"] * {{
+        color: {T['text_muted']} !important;
     }}
     [data-testid="stChatMessage"] {{
         background-color: {T['bg_card']} !important;
@@ -605,6 +803,11 @@ st.markdown(
         border-radius: 16px !important;
         padding: 14px 18px !important;
         box-shadow: {T['shadow']};
+    }}
+    [data-testid="stChatMessage"] p,
+    [data-testid="stChatMessage"] li,
+    [data-testid="stChatMessage"] strong {{
+        color: {T['text_main']} !important;
     }}
 
     /* Custom Surface Components */
