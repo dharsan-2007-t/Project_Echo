@@ -2288,3 +2288,468 @@ def build_mermaid_memory_map(memories: list[dict[str, Any]]) -> str:
 
     lines.extend(edge_styles)
     return "\n".join(lines)
+
+
+def build_entity_knowledge_graph(
+    memories: list[dict[str, Any]],
+    *,
+    node_active: str = "fill:#0f2922,stroke:#10b981,stroke-width:2px,color:#ecfdf5",
+    node_superseded: str = "fill:#2b1f09,stroke:#f59e0b,stroke-width:2px,color:#fef3c7",
+    node_conflict: str = "fill:#311018,stroke:#ef4444,stroke-width:2.5px,color:#ffe4e6",
+    node_person: str = "fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#e0e7ff",
+    node_project: str = "fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#e0f2fe",
+    node_system: str = "fill:#162032,stroke:#94a3b8,stroke-width:1.5px,color:#e2e8f0",
+) -> str:
+    """Build a Mermaid v11 entity knowledge graph connecting Employees, Projects, Decisions, and Systems."""
+    if not memories:
+        return 'flowchart LR\n    doc_0["No memories in current scope"]'
+
+    lines: list[str] = [
+        "flowchart LR",
+        f"    classDef activeNode {node_active}",
+        f"    classDef supersededNode {node_superseded}",
+        f"    classDef conflictNode {node_conflict}",
+        f"    classDef personNode {node_person}",
+        f"    classDef projectNode {node_project}",
+        f"    classDef systemNode {node_system}",
+    ]
+
+    sorted_mems = sorted(memories, key=lambda x: x.get("date") or "")
+    doc_ids: dict[str, str] = {}
+    proj_ids: dict[str, str] = {}
+    emp_ids: dict[str, str] = {}
+    sys_counts: dict[str, int] = {}
+
+    for m in sorted_mems:
+        ents = m.get("entities") or {}
+        seen_in_doc: set[str] = set()
+        for key in ("technologies", "systems"):
+            for raw_item in ents.get(key) or []:
+                clean_s = _mermaid_safe_label(raw_item, 28)
+                if clean_s and clean_s != "Item":
+                    seen_in_doc.add(clean_s)
+        for s in seen_in_doc:
+            sys_counts[s] = sys_counts.get(s, 0) + 1
+
+    # Keep top shared or key technologies/systems (max 8) to keep graph readable
+    top_systems = [
+        s for s, _ in sorted(sys_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+    ]
+    sys_ids = {s: f"sys_{idx}" for idx, s in enumerate(top_systems)}
+
+    class_lines: list[str] = []
+
+    for idx, m in enumerate(sorted_mems):
+        raw_id = str(m.get("id") or "")
+        if not raw_id:
+            continue
+        did = f"doc_{idx}"
+        doc_ids[raw_id] = did
+        lbl = _mermaid_safe_label(m.get("title") or raw_id, 34)
+        status = (m.get("lifecycle_status") or "ACTIVE").upper()
+        cls_name = (
+            "conflictNode"
+            if status == "CONFLICTING"
+            else "supersededNode"
+            if status == "SUPERSEDED"
+            else "activeNode"
+        )
+        lines.append(f'    {did}["{lbl}"]')
+        class_lines.append(f"    class {did} {cls_name}")
+
+        proj_name = _mermaid_safe_label(m.get("project") or "General", 28)
+        if proj_name not in proj_ids:
+            pid = f"proj_{len(proj_ids)}"
+            proj_ids[proj_name] = pid
+            lines.append(f'    {pid}["{proj_name}"]')
+            class_lines.append(f"    class {pid} projectNode")
+
+        author_name = _mermaid_safe_label(m.get("author") or "Unknown", 26)
+        if author_name and author_name != "Unknown" and author_name not in emp_ids:
+            eid = f"emp_{len(emp_ids)}"
+            emp_ids[author_name] = eid
+            lines.append(f'    {eid}["{author_name}"]')
+            class_lines.append(f"    class {eid} personNode")
+
+    for sys_name, sid in sys_ids.items():
+        lines.append(f'    {sid}["{sys_name}"]')
+        class_lines.append(f"    class {sid} systemNode")
+
+    lines.extend(class_lines)
+
+    edge_idx = 0
+    edge_styles: list[str] = []
+    seen_edges: set[tuple[str, str, str]] = set()
+
+    def _add_edge(src: str, dst: str, arrow: str, label: str, style: str) -> None:
+        nonlocal edge_idx
+        key = (src, dst, label)
+        if key in seen_edges:
+            return
+        seen_edges.add(key)
+        clean_lbl = _mermaid_safe_label(label, 24)
+        if arrow == "thick":
+            lines.append(f"    {src} ==>|{clean_lbl}| {dst}")
+        elif arrow == "dotted":
+            lines.append(f"    {src} -.->|{clean_lbl}| {dst}")
+        else:
+            lines.append(f"    {src} -->|{clean_lbl}| {dst}")
+        edge_styles.append(f"    linkStyle {edge_idx} {style}")
+        edge_idx += 1
+
+    for m in sorted_mems:
+        raw_id = str(m.get("id") or "")
+        did = doc_ids.get(raw_id)
+        if not did:
+            continue
+
+        author_name = _mermaid_safe_label(m.get("author") or "Unknown", 26)
+        if author_name in emp_ids:
+            _add_edge(emp_ids[author_name], did, "solid", "AUTHORED", "stroke:#818cf8,stroke-width:1.5px")
+
+        proj_name = _mermaid_safe_label(m.get("project") or "General", 28)
+        if proj_name in proj_ids:
+            _add_edge(did, proj_ids[proj_name], "solid", "PROJECT", "stroke:#38bdf8,stroke-width:1.5px")
+
+        ents = m.get("entities") or {}
+        for key in ("technologies", "systems"):
+            for raw_item in ents.get(key) or []:
+                s_lbl = _mermaid_safe_label(raw_item, 28)
+                if s_lbl in sys_ids:
+                    _add_edge(did, sys_ids[s_lbl], "dotted", "USES", "stroke:#94a3b8,stroke-width:1.2px")
+
+        sup_by = str(m.get("superseded_by") or "")
+        if sup_by and sup_by in doc_ids:
+            _add_edge(did, doc_ids[sup_by], "dotted", "REPLACED BY", "stroke:#f59e0b,stroke-width:2px")
+
+        for c in m.get("conflicts_with") or []:
+            cid = str(c.get("memory_id") or "")
+            if cid and cid in doc_ids:
+                pair = tuple(sorted((raw_id, cid)))
+                _add_edge(doc_ids[pair[0]], doc_ids[pair[1]], "thick", "CONFLICT", "stroke:#ef4444,stroke-width:3px")
+
+    lines.extend(edge_styles)
+    return "\n".join(lines)
+
+
+def compute_knowledge_analytics(memories: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute deterministic organizational knowledge distribution, trends, and information gaps."""
+    by_project: dict[str, int] = {}
+    by_status: dict[str, int] = {"ACTIVE": 0, "SUPERSEDED": 0, "CONFLICTING": 0}
+    by_doc_type: dict[str, int] = {}
+    by_month: dict[str, int] = {}
+    authors_count: dict[str, int] = {}
+    tech_count: dict[str, int] = {}
+
+    proj_authors: dict[str, set[str]] = {}
+    proj_types: dict[str, set[str]] = {}
+    proj_conflicts: dict[str, int] = {}
+
+    for m in memories:
+        proj = m.get("project") or "General"
+        by_project[proj] = by_project.get(proj, 0) + 1
+
+        st_val = (m.get("lifecycle_status") or "ACTIVE").upper()
+        by_status[st_val] = by_status.get(st_val, 0) + 1
+        if st_val == "CONFLICTING":
+            proj_conflicts[proj] = proj_conflicts.get(proj, 0) + 1
+
+        dtype = m.get("doc_type") or "Note"
+        by_doc_type[dtype] = by_doc_type.get(dtype, 0) + 1
+        proj_types.setdefault(proj, set()).add(dtype)
+
+        month = (m.get("date") or "")[:7]
+        if len(month) == 7:
+            by_month[month] = by_month.get(month, 0) + 1
+
+        author = (m.get("author") or "").strip()
+        if author and author.lower() != "unknown":
+            authors_count[author] = authors_count.get(author, 0) + 1
+            proj_authors.setdefault(proj, set()).add(author)
+
+        ents = m.get("entities") or {}
+        seen_t: set[str] = set()
+        for t in (ents.get("technologies") or []) + (ents.get("systems") or []):
+            clean_t = str(t).strip()
+            if clean_t:
+                seen_t.add(clean_t)
+        for t in seen_t:
+            tech_count[t] = tech_count.get(t, 0) + 1
+
+    gaps: list[dict[str, str]] = []
+    for proj, count in sorted(by_project.items()):
+        if proj_conflicts.get(proj, 0) > 0:
+            gaps.append(
+                {
+                    "severity": "high",
+                    "project": proj,
+                    "title": f"Unresolved Policy Conflict in {proj}",
+                    "detail": f"{proj_conflicts[proj]} conflicting document(s) require alignment with core standards.",
+                }
+            )
+        auths = proj_authors.get(proj, set())
+        if count >= 2 and len(auths) == 1:
+            only_auth = next(iter(auths))
+            gaps.append(
+                {
+                    "severity": "medium",
+                    "project": proj,
+                    "title": f"Single-Contributor Knowledge Silo ({proj})",
+                    "detail": f"All {count} records in {proj} were authored solely by {only_auth} (bus-factor risk).",
+                }
+            )
+        if count == 1:
+            gaps.append(
+                {
+                    "severity": "low",
+                    "project": proj,
+                    "title": f"Thin Documentation Coverage ({proj})",
+                    "detail": f"Only 1 document recorded for {proj}; consider adding operational runbooks or reviews.",
+                }
+            )
+        types = proj_types.get(proj, set())
+        if "Spec" in types and "Postmortem" not in types and "Policy" not in types:
+            gaps.append(
+                {
+                    "severity": "medium",
+                    "project": proj,
+                    "title": f"Missing Postmortem / Safeguard Docs ({proj})",
+                    "detail": f"{proj} has active specs/rollouts without a linked incident postmortem or resilience playbook.",
+                }
+            )
+
+    return {
+        "total": len(memories),
+        "by_project": dict(sorted(by_project.items(), key=lambda kv: -kv[1])),
+        "by_status": by_status,
+        "by_doc_type": dict(sorted(by_doc_type.items(), key=lambda kv: -kv[1])),
+        "by_month": [{"month": k, "count": by_month[k]} for k in sorted(by_month.keys())],
+        "top_authors": [{"author": k, "count": v} for k, v in sorted(authors_count.items(), key=lambda kv: (-kv[1], kv[0]))],
+        "top_technologies": [{"topic": k, "count": v} for k, v in sorted(tech_count.items(), key=lambda kv: (-kv[1], kv[0]))[:10]],
+        "information_gaps": gaps,
+    }
+
+
+def discover_recurring_and_unused_knowledge(
+    *,
+    role: str | None = None,
+    workspace_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Identify recurring org-wide problems and unused valuable knowledge across projects."""
+    store = load_store()
+    cfg = _resolve_workspace_config(workspace_config, store)
+    scoped = _filter_memories_by_role(store.get("memories", []), role)
+    if len(scoped) < 2:
+        return {
+            "recurring_problems": [],
+            "unused_valuable_knowledge": [],
+            "scanned_count": len(scoped),
+        }
+
+    catalog = [
+        {
+            "id": m.get("id"),
+            "title": m.get("title"),
+            "date": m.get("date"),
+            "project": m.get("project"),
+            "doc_type": m.get("doc_type"),
+            "lifecycle_status": m.get("lifecycle_status"),
+            "summary": m.get("summary"),
+            "key_decisions": m.get("key_decisions", []),
+            "lessons_learned": m.get("lessons_learned", []),
+            "tags": m.get("tags", []),
+        }
+        for m in scoped
+    ]
+
+    system_prompt = (
+        f"You are Project Echo's Organizational Pattern & Knowledge Gap Analyst for {cfg['org_name']} ({cfg['industry']}). "
+        "Analyze the entire memory catalog to find: "
+        "(1) Recurring organizational problems or risks appearing across documents/teams, and "
+        "(2) High-value solutions, standards, or patterns proven in one team that are unused or not yet adopted by another team. "
+        "Strictly cite ONLY exact IDs from MEMORY CATALOG. Return ONLY valid JSON."
+    )
+
+    user_prompt = f"""MEMORY CATALOG:
+{json.dumps(catalog, indent=2)}
+
+Return ONLY valid JSON:
+{{
+  "recurring_problems": [
+    {{
+      "pattern_title": "concise title of recurring problem",
+      "affected_projects": ["Project A", "Project B"],
+      "memory_ids": ["exact id 1", "exact id 2"],
+      "description": "what keeps recurring and why it matters",
+      "recommended_systemic_fix": "organization-wide action grounded in the catalog"
+    }}
+  ],
+  "unused_valuable_knowledge": [
+    {{
+      "source_memory_id": "exact id from catalog",
+      "source_project": "exact project",
+      "potential_beneficiary_project": "another project in catalog that could benefit",
+      "headline": "short actionable opportunity",
+      "why_unused_or_valuable": "why this proven solution/ADR should be reused there"
+    }}
+  ]
+}}
+"""
+
+    parsed = _call_json_llm(
+        FAST_MODEL,
+        system_prompt,
+        user_prompt,
+        temperature=0.1,
+        max_completion_tokens=4096,
+        reasoning_effort="none",
+    )
+
+    by_id = {m.get("id"): m for m in scoped}
+
+    recurring: list[dict[str, Any]] = []
+    for item in parsed.get("recurring_problems") or []:
+        valid_mids = [mid for mid in (item.get("memory_ids") or []) if mid in by_id]
+        if not valid_mids:
+            continue
+        citations = [f"[{by_id[mid]['title']} | {by_id[mid]['date']}]" for mid in valid_mids]
+        recurring.append(
+            {
+                "pattern_title": str(item.get("pattern_title") or "").strip(),
+                "affected_projects": [str(p) for p in (item.get("affected_projects") or []) if p],
+                "memory_ids": valid_mids,
+                "citations": citations,
+                "description": str(item.get("description") or "").strip(),
+                "recommended_systemic_fix": str(item.get("recommended_systemic_fix") or "").strip(),
+            }
+        )
+
+    unused: list[dict[str, Any]] = []
+    for item in parsed.get("unused_valuable_knowledge") or []:
+        sid = item.get("source_memory_id")
+        src = by_id.get(sid)
+        if not src:
+            continue
+        unused.append(
+            {
+                "source_memory_id": src["id"],
+                "source_title": src["title"],
+                "source_date": src["date"],
+                "source_project": src["project"],
+                "potential_beneficiary_project": str(item.get("potential_beneficiary_project") or "Other Teams").strip(),
+                "headline": str(item.get("headline") or src["title"]).strip(),
+                "why_unused_or_valuable": str(item.get("why_unused_or_valuable") or "").strip(),
+                "citation": f"[{src['title']} | {src['date']}]",
+            }
+        )
+
+    return {
+        "recurring_problems": recurring,
+        "unused_valuable_knowledge": unused,
+        "scanned_count": len(scoped),
+    }
+
+
+def explain_decision_reasoning(
+    memory_id: str,
+    *,
+    role: str | None = None,
+    workspace_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Retrieve and explain the reasoning, context, evolution, and tradeoffs behind a decision."""
+    store = load_store()
+    cfg = _resolve_workspace_config(workspace_config, store)
+    scoped = _filter_memories_by_role(store.get("memories", []), role)
+    by_id = {m.get("id"): m for m in scoped}
+
+    target = by_id.get(memory_id)
+    if not target:
+        raise ValueError("Selected document is not available in the current role scope.")
+
+    related_ids: list[str] = [memory_id]
+    # Walk predecessor chain (memories superseded by this memory or its predecessors)
+    frontier = [memory_id]
+    visited = {memory_id}
+    while frontier:
+        curr = frontier.pop(0)
+        for m in scoped:
+            mid = m.get("id")
+            if mid in visited:
+                continue
+            if m.get("superseded_by") == curr:
+                visited.add(mid)
+                related_ids.append(mid)
+                frontier.append(mid)
+        curr_mem = by_id.get(curr)
+        if curr_mem:
+            sup_by = curr_mem.get("superseded_by")
+            if sup_by and sup_by in by_id and sup_by not in visited:
+                visited.add(sup_by)
+                related_ids.append(sup_by)
+                frontier.append(sup_by)
+            rel_t = (curr_mem.get("relationship") or {}).get("target_id")
+            if rel_t and rel_t in by_id and rel_t not in visited:
+                visited.add(rel_t)
+                related_ids.append(rel_t)
+            for c in curr_mem.get("conflicts_with") or []:
+                cid = c.get("memory_id")
+                if cid and cid in by_id and cid not in visited:
+                    visited.add(cid)
+                    related_ids.append(cid)
+
+    bundle = [
+        {
+            "id": by_id[mid]["id"],
+            "title": by_id[mid]["title"],
+            "date": by_id[mid]["date"],
+            "project": by_id[mid]["project"],
+            "lifecycle_status": by_id[mid].get("lifecycle_status"),
+            "superseded_by": by_id[mid].get("superseded_by"),
+            "raw_text": (by_id[mid].get("raw_text") or "")[:2500],
+        }
+        for mid in related_ids
+        if mid in by_id
+    ]
+
+    system_prompt = (
+        f"You are Project Echo's Decision Intelligence Analyst for {cfg['org_name']} ({cfg['industry']}). "
+        "Explain WHY the focus document was decided, what problem/context triggered it, what earlier decisions or "
+        "alternatives it evolved from or replaced, and any known tradeoffs or conflicts. "
+        "Cite sources inline as [Doc Title | Date]. Strictly use only facts in the provided records. Return ONLY valid JSON."
+    )
+
+    user_prompt = f"""FOCUS DOCUMENT ID: {target['id']}
+FOCUS TITLE: {target['title']} ({target['date']})
+
+LINKED DECISION CHAIN & CONTEXT:
+{json.dumps(bundle, indent=2)}
+
+Return ONLY valid JSON:
+{{
+  "decision_summary": "concise summary of what was decided with [Doc Title | Date] citation",
+  "trigger_and_context": "exact problem, incident, or business need that triggered this decision",
+  "alternatives_and_evolution": "earlier approach replaced/extended or alternatives ruled out, tracing evolution if applicable",
+  "tradeoffs_and_risks": "known tradeoffs, constraints, or active policy conflicts"
+}}
+"""
+
+    parsed = _call_json_llm(
+        FAST_MODEL,
+        system_prompt,
+        user_prompt,
+        temperature=0.0,
+        max_completion_tokens=2048,
+        reasoning_effort="none",
+    )
+
+    return {
+        "memory_id": target["id"],
+        "title": target["title"],
+        "date": target["date"],
+        "project": target["project"],
+        "decision_summary": str(parsed.get("decision_summary") or target.get("summary") or "").strip(),
+        "trigger_and_context": str(parsed.get("trigger_and_context") or "").strip(),
+        "alternatives_and_evolution": str(parsed.get("alternatives_and_evolution") or "").strip(),
+        "tradeoffs_and_risks": str(parsed.get("tradeoffs_and_risks") or "").strip(),
+        "linked_citations": [f"[{b['title']} | {b['date']}]" for b in bundle],
+    }

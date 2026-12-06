@@ -249,6 +249,12 @@ def _init_session_state() -> None:
         st.session_state.lib_search_cache_key = None
     if "lib_search_cache_val" not in st.session_state:
         st.session_state.lib_search_cache_val = None
+    if "batch_ingest_results" not in st.session_state:
+        st.session_state.batch_ingest_results = []
+    if "decision_reasoning_cache" not in st.session_state:
+        st.session_state.decision_reasoning_cache = {}
+    if "pattern_discovery" not in st.session_state:
+        st.session_state.pattern_discovery = None
 
 
 _init_session_state()
@@ -700,9 +706,14 @@ def open_settings_dialog() -> None:
                         st.session_state.ws_org_name = gen_org
                         st.session_state.chat_history = []
                         st.session_state.last_ingest = None
+                        st.session_state.batch_ingest_results = []
                         st.session_state.radar_result = None
                         st.session_state.sim_result = None
                         st.session_state.onboarding_brief = None
+                        st.session_state.decision_reasoning_cache = {}
+                        st.session_state.pattern_discovery = None
+                        st.session_state.lib_search_cache_key = None
+                        st.session_state.lib_search_cache_val = None
                         _persist_current_settings()
                         st.rerun()
                     except Exception as exc:
@@ -713,9 +724,14 @@ def open_settings_dialog() -> None:
                 _apply_industry_preset("Software & Fintech")
                 st.session_state.chat_history = []
                 st.session_state.last_ingest = None
+                st.session_state.batch_ingest_results = []
                 st.session_state.radar_result = None
                 st.session_state.sim_result = None
                 st.session_state.onboarding_brief = None
+                st.session_state.decision_reasoning_cache = {}
+                st.session_state.pattern_discovery = None
+                st.session_state.lib_search_cache_key = None
+                st.session_state.lib_search_cache_val = None
                 _persist_current_settings()
                 st.rerun()
 
@@ -1229,16 +1245,17 @@ elif active_page == "Ask Echo":
 
 
 # ===========================================================================
-# PAGE 3: ADD & CHECK DOCS
+# PAGE 3: ADD & CHECK DOCS (Supports Batch Multi-File Upload + Pasted Text)
 # ===========================================================================
 elif active_page == "Add & Check Docs":
     left_col, right_col = st.columns([5, 7], gap="large")
 
     with left_col:
-        st.markdown("#### Step 1: Add a Document or Note")
-        uploaded_file = st.file_uploader(
-            "Upload PDF, Word-exported text, Markdown, or CSV table",
+        st.markdown("#### Step 1: Add Documents or Notes")
+        uploaded_files = st.file_uploader(
+            "Upload one or multiple files (PDF, Word-exported text, Markdown, or CSV)",
             type=["pdf", "md", "txt", "csv"],
+            accept_multiple_files=True,
         )
 
         st.caption("Or try a 1-click sample document:")
@@ -1284,18 +1301,31 @@ elif active_page == "Add & Check Docs":
                     placeholder="Auto-detected if blank",
                 )
 
-        if st.button("Analyze & Save Document", type="primary", width="stretch"):
-            if uploaded_file is None and not st.session_state.ingest_text_draft.strip():
-                st.warning("Please upload a file or paste text first.")
+        if st.button("Analyze & Save Document(s)", type="primary", width="stretch"):
+            has_files = bool(uploaded_files)
+            has_text = bool(st.session_state.ingest_text_draft.strip())
+            if not has_files and not has_text:
+                st.warning("Please upload one or more files, or paste text first.")
             else:
-                with st.spinner("Reading document and analyzing..."):
+                items_to_ingest: list[dict[str, Any]] = []
+                for uf in (uploaded_files or []):
+                    items_to_ingest.append({"file_bytes": uf.getvalue(), "filename": uf.name, "raw_text": None})
+                if has_text:
+                    items_to_ingest.append({"file_bytes": None, "filename": "pasted-note.md", "raw_text": st.session_state.ingest_text_draft.strip()})
+
+                batch_results: list[dict[str, Any]] = []
+                errors: list[str] = []
+                prog = st.progress(0.0, text="Starting analysis...")
+                total_items = len(items_to_ingest)
+
+                for idx_i, item in enumerate(items_to_ingest, start=1):
+                    label_name = item["filename"] or f"Document {idx_i}"
+                    prog.progress((idx_i - 1) / total_items, text=f"Analyzing {label_name} ({idx_i}/{total_items})...")
                     try:
-                        f_bytes = uploaded_file.read() if uploaded_file is not None else None
-                        f_name = uploaded_file.name if uploaded_file is not None else None
                         ingest_res = echo_engine.ingest_document(
-                            file_bytes=f_bytes,
-                            filename=f_name,
-                            raw_text=st.session_state.ingest_text_draft.strip() or None,
+                            file_bytes=item["file_bytes"],
+                            filename=item["filename"],
+                            raw_text=item["raw_text"],
                             project=st.session_state.ingest_project_hint.strip() or None,
                             author=st.session_state.ingest_author_hint.strip() or None,
                             role=None if role_filter == "All Roles" else role_filter,
@@ -1303,20 +1333,44 @@ elif active_page == "Add & Check Docs":
                             enable_conflict_check=svc.get("conflict_alerts", True),
                             enable_radar=svc.get("lesson_finder", True),
                         )
-                        st.session_state.last_ingest = ingest_res
-                        st.success("Document saved and analyzed!")
-                        st.rerun()
+                        batch_results.append(ingest_res)
                     except Exception as exc:
-                        st.error(f"Could not analyze document: {exc}")
+                        errors.append(f"{label_name}: {exc}")
+
+                prog.progress(1.0, text="Complete!")
+                if batch_results:
+                    st.session_state.batch_ingest_results = batch_results
+                    st.session_state.last_ingest = batch_results[-1]
+                    st.session_state.lib_search_cache_key = None
+                    st.session_state.pattern_discovery = None
+                if errors:
+                    st.error("Some files failed: " + " | ".join(errors))
+                if batch_results:
+                    st.success(f"Analyzed and saved {len(batch_results)} document(s)!")
+                    st.rerun()
 
     with right_col:
         st.markdown("#### Step 2: Results")
+        batch_list = st.session_state.batch_ingest_results or []
         res = st.session_state.last_ingest
+
+        if len(batch_list) > 1:
+            batch_titles = [
+                f"{i + 1}. {b['extracted']['title']} [{_friendly_status(b['conflict_alert'].get('status', 'NEW'))}]"
+                for i, b in enumerate(batch_list)
+            ]
+            chosen_idx = st.selectbox(
+                f"Batch Upload Summary ({len(batch_list)} documents processed — pick one to inspect)",
+                options=list(range(len(batch_list))),
+                format_func=lambda idx: batch_titles[idx],
+            )
+            res = batch_list[chosen_idx]
+
         if not res:
             st.markdown(
                 "<div class='echo-empty'>"
-                "<div style='font-size:15.5px;font-weight:700;margin-bottom:6px;'>Ready to review your document</div>"
-                "Drop a file on the left or click a sample button, then press <strong>Analyze & Save Document</strong>."
+                "<div style='font-size:15.5px;font-weight:700;margin-bottom:6px;'>Ready to review your document(s)</div>"
+                "Drop one or multiple files on the left (or click a sample button), then press <strong>Analyze & Save Document(s)</strong>."
                 "</div>",
                 unsafe_allow_html=True,
             )
@@ -1751,11 +1805,39 @@ elif active_page == "Document Library":
                 unsafe_allow_html=True,
             )
 
-            if svc.get("ask_echo", True):
-                if st.button("Ask Echo Questions About This Document →", width="stretch", key="lib_ask_about"):
-                    st.session_state.pending_home_question = f"Summarize the key rules, decisions, and risks in '{selected_mem['title']}'."
-                    st.session_state.nav_page = "Ask Echo"
-                    st.rerun()
+            act_c1, act_c2 = st.columns(2, gap="small")
+            with act_c1:
+                if st.button("Why Was This Decided? (Trace Reasoning)", type="primary", width="stretch", key=f"lib_why_{selected_mem['id']}"):
+                    try:
+                        with st.spinner("Tracing decision context, history, and tradeoffs..."):
+                            st.session_state.decision_reasoning_cache[selected_mem["id"]] = echo_engine.explain_decision_reasoning(
+                                selected_mem["id"],
+                                role=role_filter,
+                                workspace_config=workspace_config,
+                            )
+                    except Exception as exc:
+                        st.error(f"Could not explain reasoning: {exc}")
+            with act_c2:
+                if svc.get("ask_echo", True):
+                    if st.button("Ask Echo About This Document →", width="stretch", key="lib_ask_about"):
+                        st.session_state.pending_home_question = f"Summarize the key rules, decisions, and risks in '{selected_mem['title']}'."
+                        st.session_state.nav_page = "Ask Echo"
+                        st.rerun()
+
+            cached_why = st.session_state.decision_reasoning_cache.get(selected_mem["id"])
+            if cached_why:
+                st.markdown(
+                    f"""
+                    <div class="echo-banner echo-extends" style="margin-top:10px;">
+                        <strong style="font-size:14.5px;">Decision Intelligence — Why Was This Decided?</strong>
+                        <p style="margin-top:8px;font-size:13px;line-height:1.5;"><strong>Summary:</strong> {_esc(cached_why.get('decision_summary', ''))}</p>
+                        <p style="margin-top:6px;font-size:13px;line-height:1.5;"><strong>Trigger & Context:</strong> {_esc(cached_why.get('trigger_and_context', ''))}</p>
+                        <p style="margin-top:6px;font-size:13px;line-height:1.5;"><strong>Evolution & Alternatives:</strong> {_esc(cached_why.get('alternatives_and_evolution', ''))}</p>
+                        <p style="margin-top:6px;font-size:13px;line-height:1.5;"><strong>Tradeoffs & Risks:</strong> {_esc(cached_why.get('tradeoffs_and_risks', ''))}</p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
 
             if selected_mem.get("superseded_by"):
                 st.warning(f"This document was replaced by newer record `{selected_mem['superseded_by']}`.")
@@ -1781,26 +1863,69 @@ elif active_page == "Document Library":
 
 
 # ===========================================================================
-# PAGE 7: KNOWLEDGE MAP & QUALITY
+# PAGE 7: KNOWLEDGE MAP & QUALITY (Entity Graph, Analytics, Gaps & Eval)
 # ===========================================================================
 elif active_page == "Knowledge Map & Quality":
     if svc.get("knowledge_map", True):
-        st.markdown("#### Visual Knowledge Map")
-        st.caption(f"See how documents connect across {unit_label.lower()}s, including replaced policies and active conflicts.")
-
-        st.markdown(
-            f"""
-            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#10b981;display:inline-block;"></span> Current Policy / Decision</span>
-                <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#f59e0b;display:inline-block;"></span> Replaced / Outdated</span>
-                <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#ef4444;display:inline-block;"></span> Conflict Found</span>
-                <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#6366f1;display:inline-block;"></span> Builds On</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        st.markdown("#### Visual Knowledge Map & Entity Graph")
+        map_mode = st.radio(
+            "Choose Graph View",
+            options=[
+                "Document Relationships (Teams & Rules)",
+                "Full Knowledge Graph (Employees, Projects, Decisions & Systems)",
+            ],
+            horizontal=True,
+            key="km_graph_mode",
         )
 
-        mermaid_code = _build_safe_mermaid_map(memories)
+        if map_mode.startswith("Document"):
+            st.markdown(
+                """
+                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                    <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#10b981;display:inline-block;"></span> Current Policy / Decision</span>
+                    <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#f59e0b;display:inline-block;"></span> Replaced / Outdated</span>
+                    <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#ef4444;display:inline-block;"></span> Conflict Found</span>
+                    <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#6366f1;display:inline-block;"></span> Builds On</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            mermaid_code = _build_safe_mermaid_map(memories)
+        else:
+            st.markdown(
+                """
+                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                    <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#818cf8;display:inline-block;"></span> Employee / Author</span>
+                    <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#38bdf8;display:inline-block;"></span> Project / Team</span>
+                    <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#10b981;display:inline-block;"></span> Current Decision</span>
+                    <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#ef4444;display:inline-block;"></span> Conflict</span>
+                    <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#94a3b8;display:inline-block;"></span> System / Tech</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            mermaid_code = echo_engine.build_entity_knowledge_graph(
+                memories,
+                node_active=T["node_active"],
+                node_superseded=T["node_superseded"],
+                node_conflict=T["node_conflict"],
+                node_person=(
+                    "fill:#eef2ff,stroke:#6366f1,stroke-width:2px,color:#312e81"
+                    if not T["is_dark"]
+                    else "fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#e0e7ff"
+                ),
+                node_project=(
+                    "fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e"
+                    if not T["is_dark"]
+                    else "fill:#0c4a6e,stroke:#38bdf8,stroke-width:2px,color:#e0f2fe"
+                ),
+                node_system=(
+                    "fill:#f1f5f9,stroke:#64748b,stroke-width:1.5px,color:#334155"
+                    if not T["is_dark"]
+                    else "fill:#162032,stroke:#94a3b8,stroke-width:1.5px,color:#e2e8f0"
+                ),
+            )
+
         mermaid_json = json.dumps(mermaid_code)
         mermaid_html = f"""
         <!DOCTYPE html>
@@ -1899,6 +2024,91 @@ elif active_page == "Knowledge Map & Quality":
         """
         components.html(mermaid_html, height=510, scrolling=True)
         st.divider()
+
+    # Knowledge Analytics, Trends & Information Gaps
+    analytics = echo_engine.compute_knowledge_analytics(memories)
+    st.markdown("#### Knowledge Analytics & Information Gaps")
+    st.caption("Visualize how organizational knowledge is distributed over time and spot silos, missing playbooks, or recurring issues.")
+
+    ch_c1, ch_c2 = st.columns(2, gap="large")
+    with ch_c1:
+        st.markdown(f"**Documents by {unit_label}**")
+        if analytics["by_project"]:
+            st.bar_chart(analytics["by_project"], height=230)
+        else:
+            st.caption("No data in current scope.")
+    with ch_c2:
+        st.markdown("**Knowledge Growth Over Time (Monthly)**")
+        if analytics["by_month"]:
+            month_map = {row["month"]: row["count"] for row in analytics["by_month"]}
+            st.bar_chart(month_map, height=230)
+        else:
+            st.caption("No dated documents in current scope.")
+
+    gap_c1, gap_c2 = st.columns([6, 6], gap="large")
+    with gap_c1:
+        st.markdown("**Detected Information Gaps & Knowledge Silos**")
+        if not analytics["information_gaps"]:
+            st.success("No structural knowledge gaps detected.")
+        for g in analytics["information_gaps"]:
+            if g["severity"] == "high":
+                st.error(f"**{g['title']}** — {g['detail']}")
+            elif g["severity"] == "medium":
+                st.warning(f"**{g['title']}** — {g['detail']}")
+            else:
+                st.info(f"**{g['title']}** — {g['detail']}")
+
+    with gap_c2:
+        st.markdown("**Top Contributors & Referenced Technologies**")
+        auth_chips = " · ".join(f"{a['author']} ({a['count']})" for a in analytics["top_authors"][:6])
+        tech_chips = " · ".join(f"{t['topic']} ({t['count']})" for t in analytics["top_technologies"][:8])
+        st.markdown(
+            f"<div class='echo-card' style='padding:14px 16px;'>"
+            f"<div style='font-size:12px;font-weight:700;color:{T['text_soft']};text-transform:uppercase;'>Key Authors</div>"
+            f"<div style='font-size:13px;margin:4px 0 12px 0;'>{_esc(auth_chips or 'None')}</div>"
+            f"<div style='font-size:12px;font-weight:700;color:{T['text_soft']};text-transform:uppercase;'>Most Referenced Systems & Tech</div>"
+            f"<div style='font-size:13px;margin-top:4px;'>{_esc(tech_chips or 'None')}</div>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+
+    # AI Recurring Problems & Unused Knowledge Scanner (§4.1)
+    if st.button("Scan for Recurring Problems & Unused Valuable Knowledge", key="km_pattern_scan_btn"):
+        try:
+            with st.spinner("Scanning across teams for recurring patterns and overlooked solutions..."):
+                st.session_state.pattern_discovery = echo_engine.discover_recurring_and_unused_knowledge(
+                    role=role_filter,
+                    workspace_config=workspace_config,
+                )
+        except Exception as exc:
+            st.error(f"Pattern scan failed: {exc}")
+
+    pd_res = st.session_state.pattern_discovery
+    if pd_res:
+        p_col1, p_col2 = st.columns(2, gap="large")
+        with p_col1:
+            st.markdown("##### Recurring Organizational Problems")
+            if not pd_res.get("recurring_problems"):
+                st.caption("No recurring cross-team problems identified.")
+            for rp in pd_res.get("recurring_problems") or []:
+                st.warning(
+                    f"**{rp['pattern_title']}** ({', '.join(rp.get('affected_projects') or [])})\n\n"
+                    f"{rp['description']}\n\n"
+                    f"- **Systemic Fix:** {rp['recommended_systemic_fix']}\n"
+                    f"- **Sources:** {' | '.join(rp.get('citations') or [])}"
+                )
+        with p_col2:
+            st.markdown("##### Unused Valuable Knowledge")
+            if not pd_res.get("unused_valuable_knowledge"):
+                st.caption("No unused cross-team solutions identified.")
+            for uk in pd_res.get("unused_valuable_knowledge") or []:
+                st.info(
+                    f"**{uk['headline']}** (`{uk['source_project']}` → `{uk['potential_beneficiary_project']}`)\n\n"
+                    f"{uk['why_unused_or_valuable']}\n\n"
+                    f"- **Source:** {uk['citation']}"
+                )
+
+    st.divider()
 
     if svc.get("quality_benchmark", True):
         st.markdown("#### Verification & Quality Check")
