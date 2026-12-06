@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import inspect
 import json
 import os
 import re
@@ -11,14 +12,38 @@ from typing import Any
 import streamlit as st
 import streamlit.components.v1 as components
 
-# Sync Streamlit Cloud secrets (if configured) before loading echo_engine
-try:
-    if "ADAPTION_API_KEY" in st.secrets and not os.getenv("ADAPTION_API_KEY"):
-        os.environ["ADAPTION_API_KEY"] = str(st.secrets["ADAPTION_API_KEY"])
-except Exception:
-    pass
+
+def _sync_secret_api_key() -> None:
+    """Populate ADAPTION_API_KEY from Streamlit Secrets (top-level or nested) if unset."""
+    current = (os.getenv("ADAPTION_API_KEY") or "").strip()
+    if current and "replace_me" not in current:
+        return
+    try:
+        secrets_obj = st.secrets
+        if "ADAPTION_API_KEY" in secrets_obj:
+            val = str(secrets_obj["ADAPTION_API_KEY"]).strip().strip('"').strip("'")
+            if val and "replace_me" not in val:
+                os.environ["ADAPTION_API_KEY"] = val
+                return
+        for key in secrets_obj:
+            sub = secrets_obj[key]
+            if hasattr(sub, "get") and sub.get("ADAPTION_API_KEY"):
+                val = str(sub.get("ADAPTION_API_KEY")).strip().strip('"').strip("'")
+                if val and "replace_me" not in val:
+                    os.environ["ADAPTION_API_KEY"] = val
+                    return
+    except Exception:
+        pass
+
+
+_sync_secret_api_key()
 
 import echo_engine
+
+_HAS_BTN_STRETCH = "width" in inspect.signature(st.button).parameters
+_STRETCH_KW: dict[str, Any] = {"width": "stretch"} if _HAS_BTN_STRETCH else {"use_container_width": True}
+_HAS_DF_STRETCH = "width" in inspect.signature(st.dataframe).parameters
+_DF_STRETCH_KW: dict[str, Any] = {"width": "stretch"} if _HAS_DF_STRETCH else {"use_container_width": True}
 
 st.set_page_config(
     page_title="Project Echo — Organizational Memory",
@@ -201,7 +226,8 @@ def _init_session_state() -> None:
         st.session_state.enabled_services = svc
 
     if "ws_industry" not in st.session_state:
-        st.session_state.ws_industry = saved.get("ws_industry") or store.get("industry") or "Software & Fintech"
+        cand_ind = saved.get("ws_industry") or store.get("industry") or "Software & Fintech"
+        st.session_state.ws_industry = cand_ind if cand_ind in echo_engine.INDUSTRY_PRESETS else "Custom"
     preset = echo_engine.INDUSTRY_PRESETS.get(st.session_state.ws_industry, echo_engine.INDUSTRY_PRESETS["Custom"])
 
     if "ws_org_name" not in st.session_state:
@@ -211,13 +237,22 @@ def _init_session_state() -> None:
     if "ws_unit_label" not in st.session_state:
         st.session_state.ws_unit_label = saved.get("ws_unit_label") or preset["unit_label"]
     if "ws_categories" not in st.session_state:
-        st.session_state.ws_categories = saved.get("ws_categories") or list(preset["categories"])
+        raw_cats = saved.get("ws_categories") if isinstance(saved.get("ws_categories"), list) else list(preset["categories"])
+        valid_cats = [c for c in raw_cats if c in echo_engine.ALL_KNOWLEDGE_CATEGORIES]
+        st.session_state.ws_categories = valid_cats or list(preset["categories"])
     if "ws_custom_topics" not in st.session_state:
         st.session_state.ws_custom_topics = saved.get("ws_custom_topics") or ""
     if "ws_tone" not in st.session_state:
-        st.session_state.ws_tone = saved.get("ws_tone") or preset["tone"]
+        cand_tone = saved.get("ws_tone") or preset["tone"]
+        st.session_state.ws_tone = cand_tone if cand_tone in echo_engine.ANSWER_TONES else preset["tone"]
     if "ws_role" not in st.session_state:
-        st.session_state.ws_role = saved.get("ws_role") or "All Roles"
+        # Role filter is session-scoped so one laptop's filter never locks another user's view.
+        st.session_state.ws_role = "All Roles"
+
+    if "runtime_api_key" not in st.session_state:
+        st.session_state.runtime_api_key = ""
+    if st.session_state.runtime_api_key and not echo_engine.is_api_configured():
+        os.environ["ADAPTION_API_KEY"] = st.session_state.runtime_api_key
 
     if "nav_page" not in st.session_state:
         st.session_state.nav_page = "Home"
@@ -227,6 +262,10 @@ def _init_session_state() -> None:
         st.session_state.chat_history = []
     if "pending_home_question" not in st.session_state:
         st.session_state.pending_home_question = None
+    if "_home_quick_ask_empty" not in st.session_state:
+        st.session_state._home_quick_ask_empty = False
+    if "_pending_role" not in st.session_state:
+        st.session_state._pending_role = None
     if "last_ingest" not in st.session_state:
         st.session_state.last_ingest = None
     if "ingest_text_draft" not in st.session_state:
@@ -235,6 +274,8 @@ def _init_session_state() -> None:
         st.session_state.ingest_project_hint = ""
     if "ingest_author_hint" not in st.session_state:
         st.session_state.ingest_author_hint = ""
+    if "ingest_errors" not in st.session_state:
+        st.session_state.ingest_errors = []
     if "radar_result" not in st.session_state:
         st.session_state.radar_result = None
     if "sim_result" not in st.session_state:
@@ -255,6 +296,8 @@ def _init_session_state() -> None:
         st.session_state.decision_reasoning_cache = {}
     if "pattern_discovery" not in st.session_state:
         st.session_state.pattern_discovery = None
+    if "settings_feedback" not in st.session_state:
+        st.session_state.settings_feedback = ""
 
 
 _init_session_state()
@@ -272,12 +315,45 @@ def _persist_current_settings() -> None:
             "ws_org_name": st.session_state.ws_org_name,
             "ws_tagline": st.session_state.ws_tagline,
             "ws_unit_label": st.session_state.ws_unit_label,
-            "ws_categories": st.session_state.ws_categories,
+            "ws_categories": [
+                c for c in st.session_state.ws_categories if c in echo_engine.ALL_KNOWLEDGE_CATEGORIES
+            ] or list(echo_engine.ALL_KNOWLEDGE_CATEGORIES),
             "ws_custom_topics": st.session_state.ws_custom_topics,
             "ws_tone": st.session_state.ws_tone,
-            "ws_role": st.session_state.ws_role,
         }
     )
+
+
+def _sync_settings_dialog_state() -> None:
+    """Populate Settings dialog widget keys cleanly before opening the modal."""
+    valid_cats = [c for c in st.session_state.ws_categories if c in echo_engine.ALL_KNOWLEDGE_CATEGORIES]
+    if not valid_cats:
+        valid_cats = list(echo_engine.INDUSTRY_PRESETS.get(st.session_state.ws_industry, echo_engine.INDUSTRY_PRESETS["Custom"])["categories"])
+    st.session_state.dlg_theme_pick = st.session_state.theme_name if st.session_state.theme_name in THEMES else "Daylight Executive"
+    st.session_state.dlg_accent_pick = st.session_state.accent_name if st.session_state.accent_name in ACCENTS else "Indigo"
+    st.session_state.dlg_density_pick = st.session_state.density if st.session_state.density in {"Comfortable", "Compact"} else "Comfortable"
+    st.session_state.dlg_guide_pick = bool(st.session_state.show_home_guide)
+
+    svc_cur = st.session_state.enabled_services
+    st.session_state.dlg_svc_ask = svc_cur.get("ask_echo", True)
+    st.session_state.dlg_svc_doc = svc_cur.get("doc_checker", True)
+    st.session_state.dlg_svc_conf = svc_cur.get("conflict_alerts", True)
+    st.session_state.dlg_svc_radar = svc_cur.get("lesson_finder", True)
+    st.session_state.dlg_svc_risk = svc_cur.get("risk_check", True)
+    st.session_state.dlg_svc_brief = svc_cur.get("team_briefs", True)
+    st.session_state.dlg_svc_map = svc_cur.get("knowledge_map", True)
+    st.session_state.dlg_svc_qual = svc_cur.get("quality_benchmark", True)
+
+    st.session_state.dlg_ind_pick = st.session_state.ws_industry if st.session_state.ws_industry in echo_engine.INDUSTRY_PRESETS else "Custom"
+    st.session_state.dlg_org_pick = st.session_state.ws_org_name
+    st.session_state.dlg_tagline_pick = st.session_state.ws_tagline
+    st.session_state.dlg_unit_pick = st.session_state.ws_unit_label
+    st.session_state.dlg_cats_pick = valid_cats
+    st.session_state.dlg_custom_topics = st.session_state.ws_custom_topics
+    st.session_state.dlg_tone_pick = st.session_state.ws_tone if st.session_state.ws_tone in echo_engine.ANSWER_TONES else "Strict Audit"
+    st.session_state.dlg_gen_ind = st.session_state.ws_industry
+    st.session_state.dlg_gen_org = st.session_state.ws_org_name
+    st.session_state.settings_feedback = ""
 
 
 def _apply_industry_preset(preset_name: str) -> None:
@@ -289,12 +365,46 @@ def _apply_industry_preset(preset_name: str) -> None:
     st.session_state.ws_categories = list(preset["categories"])
     st.session_state.ws_tone = preset["tone"]
     st.session_state.ws_role = "All Roles"
+    st.session_state._pending_role = "All Roles"
+
+
+def _load_industry_defaults_cb() -> None:
+    """Apply selected industry preset directly inside the open Settings dialog."""
+    ind = st.session_state.get("dlg_ind_pick") or st.session_state.ws_industry
+    preset = echo_engine.INDUSTRY_PRESETS.get(ind, echo_engine.INDUSTRY_PRESETS["Custom"])
+    st.session_state.dlg_org_pick = preset["default_org"]
+    st.session_state.dlg_tagline_pick = preset["tagline"]
+    st.session_state.dlg_unit_pick = preset["unit_label"]
+    st.session_state.dlg_cats_pick = list(preset["categories"])
+    st.session_state.dlg_tone_pick = preset["tone"]
+    st.session_state.dlg_gen_ind = ind
+    st.session_state.dlg_gen_org = preset["default_org"]
+    st.session_state.settings_feedback = (
+        f"Loaded defaults for {ind}. Click 'Save & Apply Settings' below to apply."
+    )
 
 
 def _go_to_page(page_name: str, radar_mode: str | None = None) -> None:
     st.session_state.nav_page = page_name
     if radar_mode:
         st.session_state.radar_mode = radar_mode
+
+
+def _submit_home_quick_ask() -> None:
+    q = (st.session_state.get("home_quick_ask_input") or "").strip()
+    if q:
+        st.session_state.pending_home_question = q
+        st.session_state.nav_page = "Ask Echo"
+        st.session_state._home_quick_ask_empty = False
+    else:
+        st.session_state._home_quick_ask_empty = True
+
+
+def _ask_echo_about_doc(doc_title: str) -> None:
+    st.session_state.pending_home_question = (
+        f"Summarize the key rules, decisions, and risks in '{doc_title}'."
+    )
+    st.session_state.nav_page = "Ask Echo"
 
 
 def _available_pages(svc: dict[str, bool]) -> list[str]:
@@ -323,8 +433,16 @@ if st.session_state.nav_page not in valid_pages:
 # ---------------------------------------------------------------------------
 T = THEMES[st.session_state.theme_name]
 A = ACCENTS[st.session_state.accent_name]
-pad_block = "2.7rem" if st.session_state.density == "Comfortable" else "2.1rem"
-card_pad = "20px 22px" if st.session_state.density == "Comfortable" else "14px 16px"
+is_compact = st.session_state.density == "Compact"
+pad_block = "3.2rem" if is_compact else "3.8rem"
+side_pad = "1.25rem" if is_compact else "2.2rem"
+card_pad = "11px 14px" if is_compact else "20px 22px"
+hero_pad = "14px 18px" if is_compact else "22px 26px"
+kpi_pad = "10px 14px" if is_compact else "16px 18px"
+launcher_pad = "12px 14px 8px 14px" if is_compact else "18px 18px 14px 18px"
+launcher_min_h = "96px" if is_compact else "128px"
+card_margin = "8px" if is_compact else "14px"
+block_gap = "0.65rem" if is_compact else "1.05rem"
 
 st.markdown(
     f"""
@@ -376,10 +494,16 @@ st.markdown(
         border-color: {A['primary']} !important;
     }}
 
+    [data-testid="stMainBlockContainer"],
     .block-container {{
         padding-top: {pad_block} !important;
-        padding-bottom: 3rem;
+        padding-left: {side_pad} !important;
+        padding-right: {side_pad} !important;
+        padding-bottom: 3rem !important;
         max-width: 1300px;
+    }}
+    [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] {{
+        gap: {block_gap};
     }}
 
     /* Headings & Text */
@@ -490,22 +614,22 @@ st.markdown(
         border-radius: 16px;
         padding: {card_pad};
         box-shadow: {T['shadow']};
-        margin-bottom: 12px;
+        margin-bottom: {card_margin};
     }}
     .echo-hero {{
         background-color: {T['bg_card']};
         border: 1px solid {T['border']};
         border-left: 5px solid {A['primary']};
         border-radius: 18px;
-        padding: 22px 26px;
+        padding: {hero_pad};
         box-shadow: {T['shadow']};
-        margin-bottom: 18px;
+        margin-bottom: {card_margin};
     }}
     .echo-kpi {{
         background-color: {T['bg_card']};
         border: 1px solid {T['border']};
         border-radius: 15px;
-        padding: 15px 18px;
+        padding: {kpi_pad};
         box-shadow: {T['shadow']};
         position: relative;
         overflow: hidden;
@@ -525,9 +649,9 @@ st.markdown(
         background-color: {T['bg_card']};
         border: 1px solid {T['border']};
         border-radius: 16px;
-        padding: 18px 18px 12px 18px;
+        padding: {launcher_pad};
         box-shadow: {T['shadow']};
-        min-height: 124px;
+        min-height: {launcher_min_h};
     }}
     .echo-launcher-title {{ font-size: 15px; font-weight: 700; color: {T['text_main']}; margin-bottom: 6px; }}
     .echo-launcher-desc {{ font-size: 12.5px; color: {T['text_muted']}; line-height: 1.48; }}
@@ -602,94 +726,113 @@ st.markdown(
 # ---------------------------------------------------------------------------
 @st.dialog("Workspace & Theme Settings", width="large")
 def open_settings_dialog() -> None:
-    st.caption("Tailor Project Echo's appearance, active services, and industry vocabulary for your organization.")
-    s_tab1, s_tab2, s_tab3, s_tab4 = st.tabs(
-        ["Appearance & Theme", "Services (On / Off)", "Industry & Tuning", "Sample Data"]
+    st.caption("Tailor Project Echo's appearance, active services, industry tuning, and session API key.")
+    if st.session_state.get("settings_feedback"):
+        st.success(st.session_state.settings_feedback)
+
+    s_tab1, s_tab2, s_tab3, s_tab4, s_tab5 = st.tabs(
+        ["Appearance & Theme", "Services (On / Off)", "Industry & Tuning", "Sample Data", "API Key"]
     )
 
     with s_tab1:
+        if st.session_state.get("dlg_theme_pick") not in THEMES:
+            st.session_state.dlg_theme_pick = "Daylight Executive"
+        if st.session_state.get("dlg_accent_pick") not in ACCENTS:
+            st.session_state.dlg_accent_pick = "Indigo"
+        if st.session_state.get("dlg_density_pick") not in {"Comfortable", "Compact"}:
+            st.session_state.dlg_density_pick = "Comfortable"
+
         theme_pick = st.selectbox(
             "Color Theme",
             options=list(THEMES.keys()),
-            index=list(THEMES.keys()).index(st.session_state.theme_name),
+            key="dlg_theme_pick",
         )
         accent_pick = st.selectbox(
             "Brand Accent Color",
             options=list(ACCENTS.keys()),
-            index=list(ACCENTS.keys()).index(st.session_state.accent_name),
+            key="dlg_accent_pick",
         )
         density_pick = st.radio(
             "Layout Spacing",
             options=["Comfortable", "Compact"],
-            index=0 if st.session_state.density == "Comfortable" else 1,
             horizontal=True,
+            key="dlg_density_pick",
         )
         guide_pick = st.checkbox(
             "Show helpful quick-start tips on Home",
-            value=st.session_state.show_home_guide,
+            key="dlg_guide_pick",
         )
 
     with s_tab2:
         st.markdown("**Choose which services are active for your company.** Disabled services are hidden from the menu and Home page.")
         c_s1, c_s2 = st.columns(2)
         with c_s1:
-            svc_ask = st.toggle("Ask Echo (Q&A Assistant)", value=st.session_state.enabled_services.get("ask_echo", True))
-            svc_doc = st.toggle("Add & Check Documents", value=st.session_state.enabled_services.get("doc_checker", True))
-            svc_conf = st.toggle("Automatic Conflict Alerts", value=st.session_state.enabled_services.get("conflict_alerts", True))
-            svc_radar = st.toggle("Past Lesson Finder", value=st.session_state.enabled_services.get("lesson_finder", True))
+            svc_ask = st.toggle("Ask Echo (Q&A Assistant)", key="dlg_svc_ask")
+            svc_doc = st.toggle("Add & Check Documents", key="dlg_svc_doc")
+            svc_conf = st.toggle("Automatic Conflict Alerts", key="dlg_svc_conf")
+            svc_radar = st.toggle("Past Lesson Finder", key="dlg_svc_radar")
         with c_s2:
-            svc_risk = st.toggle("Pre-Approval Risk Check", value=st.session_state.enabled_services.get("risk_check", True))
-            svc_brief = st.toggle("Team Onboarding Briefs", value=st.session_state.enabled_services.get("team_briefs", True))
-            svc_map = st.toggle("Visual Knowledge Map", value=st.session_state.enabled_services.get("knowledge_map", True))
-            svc_qual = st.toggle("Accuracy & Quality Benchmark", value=st.session_state.enabled_services.get("quality_benchmark", True))
+            svc_risk = st.toggle("Pre-Approval Risk Check", key="dlg_svc_risk")
+            svc_brief = st.toggle("Team Onboarding Briefs", key="dlg_svc_brief")
+            svc_map = st.toggle("Visual Knowledge Map", key="dlg_svc_map")
+            svc_qual = st.toggle("Accuracy & Quality Benchmark", key="dlg_svc_qual")
 
     with s_tab3:
         preset_keys = list(echo_engine.INDUSTRY_PRESETS.keys())
-        ind_idx = preset_keys.index(st.session_state.ws_industry) if st.session_state.ws_industry in preset_keys else preset_keys.index("Custom")
-        ind_pick = st.selectbox("Industry Template", options=preset_keys, index=ind_idx)
+        if st.session_state.get("dlg_ind_pick") not in preset_keys:
+            st.session_state.dlg_ind_pick = "Custom"
+        ind_pick = st.selectbox("Industry Template", options=preset_keys, key="dlg_ind_pick")
 
-        if st.button("Load Defaults for Selected Industry"):
-            _apply_industry_preset(ind_pick)
-            _persist_current_settings()
-            st.rerun()
+        st.button(
+            "Load Defaults for Selected Industry",
+            on_click=_load_industry_defaults_cb,
+            key="dlg_load_defaults_btn",
+        )
 
-        org_pick = st.text_input("Company / Organization Name", value=st.session_state.ws_org_name)
-        tagline_pick = st.text_input("Home Welcome Tagline", value=st.session_state.ws_tagline)
+        org_pick = st.text_input("Company / Organization Name", key="dlg_org_pick")
+        tagline_pick = st.text_input("Home Welcome Tagline", key="dlg_tagline_pick")
         unit_pick = st.text_input(
             "Team / Group Label (e.g. Department, Plant, Practice Group, Project)",
-            value=st.session_state.ws_unit_label,
+            key="dlg_unit_pick",
         )
+        raw_dlg_cats = st.session_state.get("dlg_cats_pick") or []
+        safe_dlg_cats = [c for c in raw_dlg_cats if c in echo_engine.ALL_KNOWLEDGE_CATEGORIES]
+        if safe_dlg_cats != raw_dlg_cats:
+            st.session_state.dlg_cats_pick = safe_dlg_cats or list(echo_engine.ALL_KNOWLEDGE_CATEGORIES[:4])
+
         cats_pick = st.multiselect(
             "Topics Echo Highlights in Documents",
             options=echo_engine.ALL_KNOWLEDGE_CATEGORIES,
-            default=st.session_state.ws_categories,
+            key="dlg_cats_pick",
         )
         custom_topics_pick = st.text_input(
             "Custom Industry Keywords to Track (comma-separated)",
-            value=st.session_state.ws_custom_topics,
             placeholder="e.g. HIPAA, ISO-9001, Cold Chain, SLA",
+            key="dlg_custom_topics",
         )
         tone_labels = {
             "Strict Audit": "Detailed (with exact policy quotes)",
             "Executive Summary": "Short Executive Summary",
         }
+        if st.session_state.get("dlg_tone_pick") not in echo_engine.ANSWER_TONES:
+            st.session_state.dlg_tone_pick = "Strict Audit"
         tone_pick = st.radio(
             "Default Answer Style",
             options=echo_engine.ANSWER_TONES,
             format_func=lambda x: tone_labels.get(x, x),
-            index=echo_engine.ANSWER_TONES.index(st.session_state.ws_tone) if st.session_state.ws_tone in echo_engine.ANSWER_TONES else 0,
             horizontal=True,
+            key="dlg_tone_pick",
         )
 
     with s_tab4:
         st.markdown("**Try Project Echo with Any Industry**")
         st.caption("Generates 3 interconnected sample documents (a past fix, a company policy, and a conflicting proposal) tailored to any industry you enter.")
-        gen_ind = st.text_input("Target Industry", value=st.session_state.ws_industry, key="dlg_gen_ind")
-        gen_org = st.text_input("Target Company Name", value=st.session_state.ws_org_name, key="dlg_gen_org")
+        gen_ind = st.text_input("Target Industry", key="dlg_gen_ind")
+        gen_org = st.text_input("Target Company Name", key="dlg_gen_org")
 
         d_col1, d_col2 = st.columns(2)
         with d_col1:
-            if st.button("Generate 3-Doc Industry Demo", type="primary", width="stretch"):
+            if st.button("Generate 3-Doc Industry Demo", type="primary", **_STRETCH_KW):
                 with st.spinner(f"Creating sample workspace for {gen_org} ({gen_ind})..."):
                     try:
                         echo_engine.generate_custom_industry_workspace(
@@ -698,12 +841,15 @@ def open_settings_dialog() -> None:
                             workspace_config={
                                 "industry": gen_ind,
                                 "org_name": gen_org,
-                                "categories": st.session_state.ws_categories,
-                                "tone": st.session_state.ws_tone,
+                                "categories": cats_pick or st.session_state.ws_categories,
+                                "tone": tone_pick or st.session_state.ws_tone,
                             },
                         )
                         st.session_state.ws_industry = gen_ind if gen_ind in echo_engine.INDUSTRY_PRESETS else "Custom"
-                        st.session_state.ws_org_name = gen_org
+                        st.session_state.ws_org_name = gen_org.strip() or "Acme Corp"
+                        st.session_state.ws_categories = cats_pick or st.session_state.ws_categories
+                        st.session_state.ws_tone = tone_pick or st.session_state.ws_tone
+                        st.session_state._pending_role = "All Roles"
                         st.session_state.chat_history = []
                         st.session_state.last_ingest = None
                         st.session_state.batch_ingest_results = []
@@ -719,7 +865,7 @@ def open_settings_dialog() -> None:
                     except Exception as exc:
                         st.error(f"Could not create demo: {exc}")
         with d_col2:
-            if st.button("Restore NovaPay Demo (11 Docs)", width="stretch"):
+            if st.button("Restore NovaPay Demo (11 Docs)", **_STRETCH_KW):
                 echo_engine.reset_memory_store()
                 _apply_industry_preset("Software & Fintech")
                 st.session_state.chat_history = []
@@ -735,8 +881,49 @@ def open_settings_dialog() -> None:
                 _persist_current_settings()
                 st.rerun()
 
+    with s_tab5:
+        st.markdown("**AI Connection (Adaption API Key)**")
+        if echo_engine.is_api_configured():
+            src_lbl = (
+                "Session Override"
+                if st.session_state.get("runtime_api_key")
+                else "Environment / .env / Streamlit Secrets"
+            )
+            st.success(f"API key configured and active ({src_lbl}).")
+        else:
+            st.warning(
+                "No valid `ADAPTION_API_KEY` found on this machine. "
+                "If you cloned this repository on another laptop without `.env`, paste your Adaption API key below for this session."
+            )
+        entered_key = st.text_input(
+            "Adaption API Key (stored in memory for this session only)",
+            type="password",
+            placeholder="pt_live_...",
+            key="dlg_api_key_input",
+        )
+        ak_c1, ak_c2 = st.columns(2)
+        with ak_c1:
+            if st.button("Apply API Key", type="primary", **_STRETCH_KW):
+                cleaned_key = entered_key.strip()
+                if cleaned_key and "replace_me" not in cleaned_key:
+                    os.environ["ADAPTION_API_KEY"] = cleaned_key
+                    st.session_state.runtime_api_key = cleaned_key
+                    st.session_state.settings_feedback = "API key activated for this session."
+                    st.rerun()
+                else:
+                    st.error("Please enter a valid Adaption API key (not a placeholder).")
+        with ak_c2:
+            if st.button("Clear Session Key", **_STRETCH_KW):
+                st.session_state.runtime_api_key = ""
+                if os.getenv("ADAPTION_API_KEY") == entered_key.strip():
+                    os.environ.pop("ADAPTION_API_KEY", None)
+                _sync_secret_api_key()
+                st.session_state.settings_feedback = "Session override cleared."
+                st.rerun()
+
     st.divider()
-    if st.button("Save & Apply Settings", type="primary", width="stretch"):
+    if st.button("Save & Apply Settings", type="primary", **_STRETCH_KW):
+        prev_industry = st.session_state.ws_industry
         st.session_state.theme_name = theme_pick
         st.session_state.accent_name = accent_pick
         st.session_state.density = density_pick
@@ -755,9 +942,15 @@ def open_settings_dialog() -> None:
         st.session_state.ws_org_name = org_pick.strip() or "Your Organization"
         st.session_state.ws_tagline = tagline_pick.strip() or echo_engine.INDUSTRY_PRESETS["Custom"]["tagline"]
         st.session_state.ws_unit_label = unit_pick.strip() or "Department / Team"
-        st.session_state.ws_categories = cats_pick or list(echo_engine.ALL_KNOWLEDGE_CATEGORIES)
+        st.session_state.ws_categories = [
+            c for c in cats_pick if c in echo_engine.ALL_KNOWLEDGE_CATEGORIES
+        ] or list(echo_engine.ALL_KNOWLEDGE_CATEGORIES)
         st.session_state.ws_custom_topics = custom_topics_pick.strip()
         st.session_state.ws_tone = tone_pick
+        if ind_pick != prev_industry:
+            st.session_state._pending_role = "All Roles"
+        st.session_state.lib_search_cache_key = None
+        st.session_state.settings_feedback = ""
         _persist_current_settings()
         st.rerun()
 
@@ -795,7 +988,8 @@ with st.sidebar:
     st.divider()
     st.caption(f"Active Role: **{st.session_state.ws_role}**")
     st.caption(f"Theme: **{st.session_state.theme_name}**")
-    if st.button("⚙️ Customize Theme & Services", width="stretch", key="sidebar_settings_btn"):
+    if st.button("⚙️ Customize Theme & Services", **_STRETCH_KW, key="sidebar_settings_btn"):
+        _sync_settings_dialog_state()
         open_settings_dialog()
 
 
@@ -811,11 +1005,41 @@ workspace_config: dict[str, Any] = {
     "tone": st.session_state.ws_tone,
 }
 
+all_unfiltered_payload = echo_engine.get_memories(role=None)
+all_unfiltered_memories = all_unfiltered_payload.get("memories", [])
+
 preset_roles = echo_engine.INDUSTRY_PRESETS.get(
     st.session_state.ws_industry,
     echo_engine.INDUSTRY_PRESETS["Custom"],
 )["roles"]
-all_role_opts = list(dict.fromkeys(["All Roles", *preset_roles, *echo_engine.AVAILABLE_ROLES]))
+doc_roles = []
+role_doc_counts: dict[str, int] = {}
+for mem in all_unfiltered_memories:
+    r_vis = mem.get("role_visibility") or []
+    for r in r_vis:
+        if r and r != "All Roles":
+            if r not in doc_roles:
+                doc_roles.append(r)
+            role_doc_counts[r] = role_doc_counts.get(r, 0) + 1
+# Memories with empty role_visibility or "All" are visible to every listed role
+universal_count = sum(
+    1 for m in all_unfiltered_memories
+    if not (m.get("role_visibility") or []) or any(str(r).lower() == "all" for r in (m.get("role_visibility") or []))
+)
+all_role_opts = list(dict.fromkeys(["All Roles", *preset_roles, *doc_roles]))
+for r in all_role_opts:
+    if r != "All Roles":
+        role_doc_counts[r] = role_doc_counts.get(r, 0) + universal_count
+
+if st.session_state.get("_pending_role"):
+    pending_r = st.session_state.pop("_pending_role")
+    st.session_state.ws_role = pending_r if pending_r in all_role_opts else "All Roles"
+    st.session_state.topbar_role_select = st.session_state.ws_role
+
+if "topbar_role_select" not in st.session_state or st.session_state.topbar_role_select not in all_role_opts:
+    st.session_state.topbar_role_select = (
+        st.session_state.ws_role if st.session_state.ws_role in all_role_opts else "All Roles"
+    )
 if st.session_state.ws_role not in all_role_opts:
     st.session_state.ws_role = "All Roles"
 
@@ -838,16 +1062,20 @@ with hdr_brand:
         unsafe_allow_html=True,
     )
 with hdr_role:
-    role_idx = all_role_opts.index(st.session_state.ws_role)
     st.session_state.ws_role = st.selectbox(
         "View As Role",
         options=all_role_opts,
-        index=role_idx,
+        format_func=lambda r: (
+            f"All Roles ({len(all_unfiltered_memories)} docs)"
+            if r == "All Roles"
+            else f"{r} ({role_doc_counts.get(r, 0)} docs)"
+        ),
         label_visibility="collapsed",
         key="topbar_role_select",
     )
 with hdr_settings:
-    if st.button("⚙️ Settings", width="stretch", key="topbar_settings_btn", help="Customize theme, brand accent, industry tuning, and enable/disable services"):
+    if st.button("⚙️ Settings", **_STRETCH_KW, key="topbar_settings_btn", help="Customize theme, brand accent, industry tuning, API key, and enable/disable services"):
+        _sync_settings_dialog_state()
         open_settings_dialog()
 
 role_filter = st.session_state.ws_role
@@ -860,7 +1088,11 @@ projects = mem_payload.get("projects", [])
 eval_data = mem_payload.get("last_evaluation")
 
 active_page = st.session_state.nav_page
-sample_questions = echo_engine.suggest_sample_questions(memories, st.session_state.ws_industry)
+sample_questions = echo_engine.suggest_sample_questions(
+    memories,
+    st.session_state.ws_industry,
+    st.session_state.ws_org_name,
+)
 
 # Row 2: Always-Visible Horizontal Top Navigation Bar
 nav_cols = st.columns(len(valid_pages), gap="small")
@@ -871,12 +1103,18 @@ for idx_nav, pg_name in enumerate(valid_pages):
             pg_name,
             key=f"topnav_{idx_nav}",
             type="primary" if is_active else "secondary",
-            width="stretch",
+            **_STRETCH_KW,
             on_click=_go_to_page,
             args=(pg_name,),
         )
 
 st.markdown(f"<hr style='margin:6px 0 18px 0;border:none;border-top:1px solid {T['border']};'>", unsafe_allow_html=True)
+
+if not echo_engine.is_api_configured():
+    st.warning(
+        "Adaption API key is not configured on this device. Non-AI browsing works, and AI features "
+        "(Ask Echo, Document Check, Risk Check, Briefs, Custom Demo) can be enabled right away in **⚙️ Settings → API Key** (or `.env` / Streamlit Secrets)."
+    )
 
 
 def _render_conflict_cards() -> None:
@@ -1038,11 +1276,15 @@ if active_page == "Home":
                 key="home_quick_ask_input",
             )
         with qa_c2:
-            if st.button("Ask Echo →", type="primary", width="stretch", key="home_quick_ask_btn"):
-                if home_q.strip():
-                    st.session_state.pending_home_question = home_q.strip()
-                    st.session_state.nav_page = "Ask Echo"
-                    st.rerun()
+            st.button(
+                "Ask Echo →",
+                type="primary",
+                **_STRETCH_KW,
+                key="home_quick_ask_btn",
+                on_click=_submit_home_quick_ask,
+            )
+        if st.session_state.pop("_home_quick_ask_empty", False):
+            st.warning("Type a question first before clicking Ask Echo.")
 
     # Dynamic KPI row adapting to enabled services
     kpi_items = [
@@ -1114,7 +1356,7 @@ if active_page == "Home":
                 st.button(
                     btn_lbl,
                     key=f"home_launch_{row_start}_{idx_c}",
-                    width="stretch",
+                    **_STRETCH_KW,
                     on_click=_go_to_page,
                     args=(target_pg, mode_arg),
                 )
@@ -1122,7 +1364,7 @@ if active_page == "Home":
     st.write("")
     if st.session_state.show_home_guide:
         st.markdown(
-            f"<div class='echo-card' style='padding:14px 18px;font-size:13px;color:{T['text_muted']};'>"
+            f"<div class='echo-card' style='font-size:13px;color:{T['text_muted']};'>"
             f"<strong>Tailored for {_esc(st.session_state.ws_industry)}:</strong> "
             f"Click <strong>⚙️ Settings</strong> in the top-right corner anytime to change the color theme, switch industries, tune tracked topics, or turn any service on or off."
             f"</div>",
@@ -1144,7 +1386,7 @@ if active_page == "Home":
         for m in memories[:4]:
             st.markdown(
                 f"""
-                <div class="echo-card" style="padding:14px 16px;margin-bottom:10px;">
+                <div class="echo-card">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                         <strong style="font-size:13.5px;color:{T['text_main']};">{_esc(m['title'])}</strong>
                         <span style="font-size:11.5px;color:{T['text_soft']};white-space:nowrap;">{_esc(m['date'])}</span>
@@ -1164,7 +1406,7 @@ elif active_page == "Ask Echo":
     ask_hdr_l, ask_hdr_r = st.columns([9.5, 2.5])
     with ask_hdr_l:
         st.markdown(
-            f"<div class='echo-card' style='padding:14px 18px;margin-bottom:8px;'>"
+            f"<div class='echo-card' style='margin-bottom:8px;'>"
             f"<strong>Ask Echo — Verified Answers for {_esc(st.session_state.ws_org_name)}</strong>"
             f"<div style='font-size:12.5px;color:{T['text_muted']};margin-top:3px;'>"
             f"Every answer cites its source document and date. Follow-up questions remember recent context, and Echo refuses to guess if facts aren't verified."
@@ -1174,22 +1416,30 @@ elif active_page == "Ask Echo":
     with ask_hdr_r:
         if st.session_state.chat_history:
             st.write("")
-            if st.button("Clear Chat", width="stretch", key="ask_clear_btn"):
+            if st.button("Clear Chat", **_STRETCH_KW, key="ask_clear_btn"):
                 st.session_state.chat_history = []
                 st.rerun()
+
+    if role_filter != "All Roles":
+        st.caption(
+            f"Role Scope Active: **{role_filter}** ({len(memories)} visible document{'s' if len(memories) != 1 else ''}). "
+            "Switch top-right role filter to **All Roles** to search across all company documents."
+        )
+        if not memories:
+            st.info(f"No documents in this workspace are assigned to **{role_filter}**. Switch to **All Roles** in the top bar.")
 
     p1, p2, p3 = st.columns(3)
     preset_question: str | None = None
     with p1:
-        if st.button(sample_questions[0], width="stretch", key="ask_p1"):
+        if st.button(sample_questions[0], **_STRETCH_KW, key="ask_p1"):
             preset_question = sample_questions[0]
     with p2:
-        if st.button(sample_questions[1], width="stretch", key="ask_p2"):
+        if st.button(sample_questions[1], **_STRETCH_KW, key="ask_p2"):
             preset_question = sample_questions[1]
     with p3:
         if st.button(
             "Guardrail Test: Ask Unverified Fact",
-            width="stretch",
+            **_STRETCH_KW,
             key="ask_p3",
             help=f"Tests Echo's anti-hallucination guardrail with: '{sample_questions[2]}'",
         ):
@@ -1261,14 +1511,14 @@ elif active_page == "Add & Check Docs":
         st.caption("Or try a 1-click sample document:")
         btn_c1, btn_c2 = st.columns(2)
         with btn_c1:
-            if st.button("Sample: Incident Note", width="stretch"):
+            if st.button("Sample: Incident Note", **_STRETCH_KW):
                 if echo_engine.LIVE_DEMO_PATH.exists():
                     st.session_state.ingest_text_draft = echo_engine.LIVE_DEMO_PATH.read_text(encoding="utf-8")
                     st.session_state.ingest_project_hint = "Project Atlas"
                     st.session_state.ingest_author_hint = "Devon Brooks"
                     st.rerun()
         with btn_c2:
-            if st.button("Sample: Conflicting Rule", width="stretch"):
+            if st.button("Sample: Conflicting Rule", **_STRETCH_KW):
                 st.session_state.ingest_text_draft = (
                     "# Proposal: Express Friday Auto-Deploy Override\n\n"
                     "- **Date:** 2026-03-05\n- **Project:** Project Atlas\n- **Author:** Devon Brooks\n\n"
@@ -1301,12 +1551,16 @@ elif active_page == "Add & Check Docs":
                     placeholder="Auto-detected if blank",
                 )
 
-        if st.button("Analyze & Save Document(s)", type="primary", width="stretch"):
+        if st.session_state.ingest_errors:
+            st.error("Some files failed: " + " | ".join(st.session_state.ingest_errors))
+
+        if st.button("Analyze & Save Document(s)", type="primary", **_STRETCH_KW):
             has_files = bool(uploaded_files)
             has_text = bool(st.session_state.ingest_text_draft.strip())
             if not has_files and not has_text:
                 st.warning("Please upload one or more files, or paste text first.")
             else:
+                st.session_state.ingest_errors = []
                 items_to_ingest: list[dict[str, Any]] = []
                 for uf in (uploaded_files or []):
                     items_to_ingest.append({"file_bytes": uf.getvalue(), "filename": uf.name, "raw_text": None})
@@ -1338,16 +1592,16 @@ elif active_page == "Add & Check Docs":
                         errors.append(f"{label_name}: {exc}")
 
                 prog.progress(1.0, text="Complete!")
+                st.session_state.ingest_errors = errors
                 if batch_results:
                     st.session_state.batch_ingest_results = batch_results
                     st.session_state.last_ingest = batch_results[-1]
                     st.session_state.lib_search_cache_key = None
                     st.session_state.pattern_discovery = None
-                if errors:
-                    st.error("Some files failed: " + " | ".join(errors))
-                if batch_results:
                     st.success(f"Analyzed and saved {len(batch_results)} document(s)!")
                     st.rerun()
+                elif errors:
+                    st.error("Some files failed: " + " | ".join(errors))
 
     with right_col:
         st.markdown("#### Step 2: Results")
@@ -1423,7 +1677,11 @@ elif active_page == "Add & Check Docs":
                     )
 
             ext = res.get("extracted", {})
-            decisions_html = "".join(f"<li>{_esc(d)}</li>" for d in (ext.get("key_decisions") or []))
+            takeaways = list(ext.get("key_decisions") or []) + [
+                ll for ll in (ext.get("lessons_learned") or [])
+                if ll not in (ext.get("key_decisions") or [])
+            ]
+            decisions_html = "".join(f"<li>{_esc(d)}</li>" for d in takeaways)
             st.markdown(
                 f"""
                 <div class="echo-card">
@@ -1456,16 +1714,19 @@ elif active_page == "Lessons & Risk Check":
     if svc.get("risk_check", True):
         available_modes.append("Check a Plan Before Approving")
 
-    if st.session_state.radar_mode not in available_modes:
-        st.session_state.radar_mode = available_modes[0]
+    if not available_modes:
+        st.info("Enable Past Lesson Finder or Pre-Approval Risk Check in Settings to use this view.")
+    else:
+        if st.session_state.radar_mode not in available_modes:
+            st.session_state.radar_mode = available_modes[0]
 
-    if len(available_modes) > 1:
-        st.session_state.radar_mode = st.radio(
-            "Choose a tool:",
-            options=available_modes,
-            index=available_modes.index(st.session_state.radar_mode),
-            horizontal=True,
-        )
+        if len(available_modes) > 1:
+            st.session_state.radar_mode = st.radio(
+                "Choose a tool:",
+                options=available_modes,
+                index=available_modes.index(st.session_state.radar_mode),
+                horizontal=True,
+            )
 
     if st.session_state.radar_mode == "Find Similar Past Solutions":
         st.markdown("#### Past Lesson Finder")
@@ -1481,13 +1742,16 @@ elif active_page == "Lessons & Risk Check":
             )
 
         if st.button("Find Past Solutions", type="primary"):
-            with st.spinner("Searching across company history..."):
-                st.session_state.radar_result = echo_engine.discover_forgotten_knowledge(
-                    context=radar_ctx.strip() or None,
-                    project=radar_proj.strip() or None,
-                    role=role_filter,
-                    workspace_config=workspace_config,
-                )
+            try:
+                with st.spinner("Searching across company history..."):
+                    st.session_state.radar_result = echo_engine.discover_forgotten_knowledge(
+                        context=radar_ctx.strip() or None,
+                        project=radar_proj.strip() or None,
+                        role=role_filter,
+                        workspace_config=workspace_config,
+                    )
+            except Exception as exc:
+                st.error(f"Could not scan past solutions: {exc}. Please check your API key in Settings -> API Key.")
 
         rr = st.session_state.radar_result
         if not rr:
@@ -1546,13 +1810,16 @@ elif active_page == "Lessons & Risk Check":
             if not st.session_state.sim_draft.strip():
                 st.warning("Please paste a proposal first.")
             else:
-                with st.spinner("Checking against company rules and past incidents..."):
-                    st.session_state.sim_result = echo_engine.simulate_pre_decision_risk(
-                        st.session_state.sim_draft,
-                        project_or_dept=sim_proj.strip() or None,
-                        role=role_filter,
-                        workspace_config=workspace_config,
-                    )
+                try:
+                    with st.spinner("Checking against company rules and past incidents..."):
+                        st.session_state.sim_result = echo_engine.simulate_pre_decision_risk(
+                            st.session_state.sim_draft,
+                            project_or_dept=sim_proj.strip() or None,
+                            role=role_filter,
+                            workspace_config=workspace_config,
+                        )
+                except Exception as exc:
+                    st.error(f"Pre-approval risk check failed: {exc}. Please check your API key in Settings -> API Key.")
 
         sr = st.session_state.sim_result
         if sr:
@@ -1612,16 +1879,19 @@ elif active_page == "Team Briefs":
     with b_col2:
         st.write("")
         st.write("")
-        gen_brief_btn = st.button("Create Executive Brief", type="primary", width="stretch")
+        gen_brief_btn = st.button("Create Executive Brief", type="primary", **_STRETCH_KW)
 
     if gen_brief_btn:
-        scope_arg = "All Projects" if selected_brief_scope.startswith("All ") else selected_brief_scope
-        with st.spinner(f"Compiling summary brief for {selected_brief_scope}..."):
-            st.session_state.onboarding_brief = echo_engine.generate_onboarding_brief(
-                scope_arg,
-                role=role_filter,
-                workspace_config=workspace_config,
-            )
+        scope_arg = "All Projects" if selected_brief_scope == brief_options[0] else selected_brief_scope
+        try:
+            with st.spinner(f"Compiling summary brief for {selected_brief_scope}..."):
+                st.session_state.onboarding_brief = echo_engine.generate_onboarding_brief(
+                    scope_arg,
+                    role=role_filter,
+                    workspace_config=workspace_config,
+                )
+        except Exception as exc:
+            st.error(f"Could not generate brief: {exc}. Please check your API key in Settings -> API Key.")
 
     ob = st.session_state.onboarding_brief
     if not ob:
@@ -1651,7 +1921,7 @@ elif active_page == "Team Briefs":
 # ===========================================================================
 elif active_page == "Document Library":
     st.markdown(
-        f"<div class='echo-card' style='padding:14px 18px;'>"
+        f"<div class='echo-card'>"
         f"<strong>Document Library — Browse & Smart Search</strong>"
         f"<div style='font-size:12.5px;color:{T['text_muted']};margin-top:3px;'>"
         f"Search by exact keywords OR describe a related topic (like <em>\"website slowdown\"</em>, <em>\"weekend releases\"</em>, or <em>\"card security\"</em>) to find relevant documents and read them in full."
@@ -1675,7 +1945,7 @@ elif active_page == "Document Library":
             help="When enabled, Echo also finds documents conceptually related to your search even if exact words differ.",
         )
     with s_c3:
-        search_clicked = st.button("Search Library", type="primary", width="stretch", key="lib_search_btn")
+        search_clicked = st.button("Search Library", type="primary", **_STRETCH_KW, key="lib_search_btn")
 
     f_c1, f_c2, f_c3 = st.columns(3, gap="small")
     with f_c1:
@@ -1763,7 +2033,7 @@ elif active_page == "Document Library":
 
                 st.markdown(
                     f"""
-                    <div class="echo-card" style="padding:14px 16px;margin-bottom:8px;border:{border_css};">
+                    <div class="echo-card" style="border:{border_css};">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                             <span style="font-size:11.5px;font-weight:700;color:{A['primary']};">{_esc(m['project'])} · {_esc(m.get('doc_type'))}</span>
                             <span style="font-size:11px;color:{T['text_soft']};">{_esc(m['date'])} · {_esc(st_lbl)}</span>
@@ -1779,7 +2049,7 @@ elif active_page == "Document Library":
                     "Reading Now ✓" if is_selected else "Read Full Document →",
                     key=f"lib_open_{m['id']}_{idx_r}",
                     type="primary" if is_selected else "secondary",
-                    width="stretch",
+                    **_STRETCH_KW,
                 ):
                     st.session_state.lib_selected_id = m["id"]
                     st.rerun()
@@ -1790,7 +2060,7 @@ elif active_page == "Document Library":
             st.markdown("##### Document Reader")
             st.markdown(
                 f"""
-                <div class="echo-card" style="padding:18px 20px;">
+                <div class="echo-card">
                     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
                         <span class="echo-chip echo-chip-accent">{_esc(selected_mem['project'])}</span>
                         <span class="echo-chip">{_esc(st_lbl)}</span>
@@ -1807,7 +2077,7 @@ elif active_page == "Document Library":
 
             act_c1, act_c2 = st.columns(2, gap="small")
             with act_c1:
-                if st.button("Why Was This Decided? (Trace Reasoning)", type="primary", width="stretch", key=f"lib_why_{selected_mem['id']}"):
+                if st.button("Why Was This Decided? (Trace Reasoning)", type="primary", **_STRETCH_KW, key=f"lib_why_{selected_mem['id']}"):
                     try:
                         with st.spinner("Tracing decision context, history, and tradeoffs..."):
                             st.session_state.decision_reasoning_cache[selected_mem["id"]] = echo_engine.explain_decision_reasoning(
@@ -1819,10 +2089,13 @@ elif active_page == "Document Library":
                         st.error(f"Could not explain reasoning: {exc}")
             with act_c2:
                 if svc.get("ask_echo", True):
-                    if st.button("Ask Echo About This Document →", width="stretch", key="lib_ask_about"):
-                        st.session_state.pending_home_question = f"Summarize the key rules, decisions, and risks in '{selected_mem['title']}'."
-                        st.session_state.nav_page = "Ask Echo"
-                        st.rerun()
+                    st.button(
+                        "Ask Echo About This Document →",
+                        **_STRETCH_KW,
+                        key="lib_ask_about",
+                        on_click=_ask_echo_about_doc,
+                        args=(selected_mem["title"],),
+                    )
 
             cached_why = st.session_state.decision_reasoning_cache.get(selected_mem["id"])
             if cached_why:
@@ -1963,61 +2236,74 @@ elif active_page == "Knowledge Map & Quality":
           <div id="mermaid-container">Loading Visual Knowledge Map...</div>
           <div id="mermaid-error"></div>
           <script type="module">
-            import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-            const diagramSource = {mermaid_json};
-            mermaid.initialize({{
-              startOnLoad: false,
-              theme: '{T['mermaid_theme']}',
-              securityLevel: 'loose',
-              suppressErrorRendering: true,
-              flowchart: {{ useMaxWidth: true, htmlLabels: false, curve: 'linear' }}
-            }});
-
             const container = document.getElementById('mermaid-container');
             const errBox = document.getElementById('mermaid-error');
-            let rendered = false;
-            let rendering = false;
+            const diagramSource = {mermaid_json};
+            let mermaid = null;
 
-            async function renderWhenVisible() {{
-              if (rendered || rendering) return;
-              const rect = container.getBoundingClientRect();
-              if (rect.width < 40) return;
-
-              rendering = true;
+            async function initAndRender() {{
               try {{
-                await mermaid.parse(diagramSource);
-                const graphId = 'echoMemoryGraph_' + Math.random().toString(36).slice(2, 9);
-                const {{ svg }} = await mermaid.render(graphId, diagramSource);
-                container.innerHTML = svg;
-                errBox.textContent = '';
-                rendered = true;
-                if (pollId) clearInterval(pollId);
-                resizeObs.disconnect();
-                interObs.disconnect();
-              }} catch (err) {{
+                const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+                mermaid = mod.default;
+                mermaid.initialize({{
+                  startOnLoad: false,
+                  theme: '{T['mermaid_theme']}',
+                  securityLevel: 'loose',
+                  suppressErrorRendering: true,
+                  flowchart: {{ useMaxWidth: true, htmlLabels: false, curve: 'linear' }}
+                }});
+              }} catch (loadErr) {{
                 container.textContent = '';
-                errBox.textContent = 'Map render error: ' + (err?.message || err);
-              }} finally {{
-                rendering = false;
-              }}
-            }}
-
-            const resizeObs = new ResizeObserver(() => renderWhenVisible());
-            resizeObs.observe(document.body);
-            resizeObs.observe(container);
-
-            const interObs = new IntersectionObserver(() => renderWhenVisible());
-            interObs.observe(container);
-
-            const pollId = setInterval(() => {{
-              if (rendered) {{
-                clearInterval(pollId);
+                errBox.textContent = 'Visual graph library could not load from cdn.jsdelivr.net (check network/proxy access on this device).';
                 return;
               }}
-              renderWhenVisible();
-            }}, 200);
 
-            renderWhenVisible();
+              let rendered = false;
+              let rendering = false;
+
+              async function renderWhenVisible() {{
+                if (!mermaid || rendered || rendering) return;
+                const rect = container.getBoundingClientRect();
+                if (rect.width < 40) return;
+
+                rendering = true;
+                try {{
+                  await mermaid.parse(diagramSource);
+                  const graphId = 'echoMemoryGraph_' + Math.random().toString(36).slice(2, 9);
+                  const {{ svg }} = await mermaid.render(graphId, diagramSource);
+                  container.innerHTML = svg;
+                  errBox.textContent = '';
+                  rendered = true;
+                  if (pollId) clearInterval(pollId);
+                  resizeObs.disconnect();
+                  interObs.disconnect();
+                }} catch (err) {{
+                  container.textContent = '';
+                  errBox.textContent = 'Map render error: ' + (err?.message || err);
+                }} finally {{
+                  rendering = false;
+                }}
+              }}
+
+              const resizeObs = new ResizeObserver(() => renderWhenVisible());
+              resizeObs.observe(document.body);
+              resizeObs.observe(container);
+
+              const interObs = new IntersectionObserver(() => renderWhenVisible());
+              interObs.observe(container);
+
+              const pollId = setInterval(() => {{
+                if (rendered) {{
+                  clearInterval(pollId);
+                  return;
+                }}
+                renderWhenVisible();
+              }}, 200);
+
+              renderWhenVisible();
+            }}
+
+            initAndRender();
           </script>
         </body>
         </html>
@@ -2063,7 +2349,7 @@ elif active_page == "Knowledge Map & Quality":
         auth_chips = " · ".join(f"{a['author']} ({a['count']})" for a in analytics["top_authors"][:6])
         tech_chips = " · ".join(f"{t['topic']} ({t['count']})" for t in analytics["top_technologies"][:8])
         st.markdown(
-            f"<div class='echo-card' style='padding:14px 16px;'>"
+            f"<div class='echo-card'>"
             f"<div style='font-size:12px;font-weight:700;color:{T['text_soft']};text-transform:uppercase;'>Key Authors</div>"
             f"<div style='font-size:13px;margin:4px 0 12px 0;'>{_esc(auth_chips or 'None')}</div>"
             f"<div style='font-size:12px;font-weight:700;color:{T['text_soft']};text-transform:uppercase;'>Most Referenced Systems & Tech</div>"
@@ -2114,9 +2400,15 @@ elif active_page == "Knowledge Map & Quality":
         st.markdown("#### Verification & Quality Check")
         st.caption("10 automated checks confirming accurate citations, conflict alerts, and safe refusal when facts are missing.")
         if st.button("Run Quality Check (10 Tests)", type="primary"):
-            with st.spinner("Running 10 accuracy checks..."):
-                eval_data = echo_engine.run_evaluation()
-                st.success(f"Quality Check Passed: {eval_data['passed']}/{eval_data['total']} ({eval_data['overall_score']}%)")
+            try:
+                with st.spinner("Running 10 accuracy checks..."):
+                    eval_data = echo_engine.run_evaluation()
+                if eval_data.get("failed", 0) == 0:
+                    st.success(f"Quality Check Passed: {eval_data['passed']}/{eval_data['total']} ({eval_data['overall_score']}%)")
+                else:
+                    st.warning(f"Quality Check Completed with Failures: {eval_data['passed']}/{eval_data['total']} ({eval_data['overall_score']}%)")
+            except Exception as exc:
+                st.error(f"Quality Check failed: {exc}")
 
         if eval_data:
             ec1, ec2, ec3 = st.columns(3)
@@ -2134,6 +2426,6 @@ elif active_page == "Knowledge Map & Quality":
                 }
                 for c in eval_data.get("cases", [])
             ]
-            st.dataframe(rows, width="stretch", hide_index=True)
+            st.dataframe(rows, **_DF_STRETCH_KW, hide_index=True)
         else:
             st.info("Click **Run Quality Check (10 Tests)** to generate accuracy metrics.")
