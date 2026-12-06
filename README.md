@@ -1,6 +1,6 @@
 # Project Echo — Organizational Memory OS
 
-**Live Demo:** `[LIVE_APP_URL]`
+**Live Demo:** `https://project-echo-ai.streamlit.app/`
 
 Project Echo is a customizable, industry-agnostic **Organizational Memory Platform** built for **TRIVORA 2026**. It transforms scattered reports, policies, postmortems, SOPs, and spreadsheets (`.pdf`, `.md`, `.txt`, `.csv`) into a living, searchable organizational memory that detects rule conflicts, prevents teams from repeating solved mistakes via **Forgotten Knowledge Discovery**, traces decision reasoning, and visualizes knowledge graphs and analytics.
 
