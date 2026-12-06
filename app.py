@@ -317,7 +317,7 @@ if st.session_state.nav_page not in valid_pages:
 # ---------------------------------------------------------------------------
 T = THEMES[st.session_state.theme_name]
 A = ACCENTS[st.session_state.accent_name]
-pad_block = "2.2rem" if st.session_state.density == "Comfortable" else "1.6rem"
+pad_block = "2.7rem" if st.session_state.density == "Comfortable" else "2.1rem"
 card_pad = "20px 22px" if st.session_state.density == "Comfortable" else "14px 16px"
 
 st.markdown(
@@ -335,25 +335,39 @@ st.markdown(
         color: {T['text_main']};
     }}
 
-    /* Hide Streamlit's top-right toolbar icons (GitHub, Fork, Deploy, Menu) & footer cleanly */
-    [data-testid="stToolbar"],
-    [data-testid="stDecoration"],
-    [data-testid="stStatusWidget"],
+    /* Hide ONLY Streamlit's right-side toolbar icons (GitHub, Deploy, Menu) & footer; keep stExpandSidebarButton visible! */
+    [data-testid="stToolbarActions"],
+    [data-testid="stAppDeployButton"],
     [data-testid="stDeployButton"],
-    .stAppToolbar,
+    [data-testid="stMainMenu"],
+    [data-testid="stStatusWidget"],
+    [data-testid="stDecoration"],
     #MainMenu,
     footer {{
         display: none !important;
         visibility: hidden !important;
     }}
-    header[data-testid="stHeader"] {{
+    header[data-testid="stHeader"],
+    [data-testid="stToolbar"],
+    .stAppToolbar {{
         background: transparent !important;
-        height: 2.2rem !important;
-        min-height: 2.2rem !important;
         pointer-events: none;
     }}
-    header[data-testid="stHeader"] button {{
-        pointer-events: auto;
+    header[data-testid="stHeader"] button,
+    [data-testid="stExpandSidebarButton"] {{
+        pointer-events: auto !important;
+        visibility: visible !important;
+    }}
+    [data-testid="stExpandSidebarButton"] {{
+        background-color: {T['bg_card']} !important;
+        border: 1px solid {T['border_strong']} !important;
+        border-radius: 10px !important;
+        box-shadow: {T['shadow']} !important;
+        color: {T['text_main']} !important;
+        padding: 4px 8px !important;
+    }}
+    [data-testid="stExpandSidebarButton"]:hover {{
+        border-color: {A['primary']} !important;
     }}
 
     .block-container {{
