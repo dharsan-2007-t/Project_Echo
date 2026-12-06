@@ -16,7 +16,7 @@ st.set_page_config(
     page_title="Project Echo — Organizational Memory",
     page_icon="🧠",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 # ---------------------------------------------------------------------------
@@ -301,7 +301,7 @@ if st.session_state.nav_page not in valid_pages:
 # ---------------------------------------------------------------------------
 T = THEMES[st.session_state.theme_name]
 A = ACCENTS[st.session_state.accent_name]
-pad_block = "1.2rem" if st.session_state.density == "Comfortable" else "0.75rem"
+pad_block = "2.2rem" if st.session_state.density == "Comfortable" else "1.6rem"
 card_pad = "20px 22px" if st.session_state.density == "Comfortable" else "14px 16px"
 
 st.markdown(
@@ -319,14 +319,31 @@ st.markdown(
         color: {T['text_main']};
     }}
 
-    #MainMenu {{ visibility: hidden; }}
-    footer {{ visibility: hidden; }}
-    [data-testid="stDeployButton"] {{ display: none; }}
+    /* Hide Streamlit's top-right toolbar icons (GitHub, Fork, Deploy, Menu) & footer cleanly */
+    [data-testid="stToolbar"],
+    [data-testid="stDecoration"],
+    [data-testid="stStatusWidget"],
+    [data-testid="stDeployButton"],
+    .stAppToolbar,
+    #MainMenu,
+    footer {{
+        display: none !important;
+        visibility: hidden !important;
+    }}
+    header[data-testid="stHeader"] {{
+        background: transparent !important;
+        height: 2.2rem !important;
+        min-height: 2.2rem !important;
+        pointer-events: none;
+    }}
+    header[data-testid="stHeader"] button {{
+        pointer-events: auto;
+    }}
 
     .block-container {{
-        padding-top: {pad_block};
+        padding-top: {pad_block} !important;
         padding-bottom: 3rem;
-        max-width: 1280px;
+        max-width: 1300px;
     }}
 
     /* Headings & Text */
@@ -730,25 +747,14 @@ with st.sidebar:
     )
 
     st.divider()
-    preset_roles = echo_engine.INDUSTRY_PRESETS.get(
-        st.session_state.ws_industry,
-        echo_engine.INDUSTRY_PRESETS["Custom"],
-    )["roles"]
-    all_role_opts = list(dict.fromkeys(["All Roles", *preset_roles, *echo_engine.AVAILABLE_ROLES]))
-    role_idx = all_role_opts.index(st.session_state.ws_role) if st.session_state.ws_role in all_role_opts else 0
-    st.session_state.ws_role = st.selectbox(
-        "View As Role",
-        options=all_role_opts,
-        index=role_idx,
-    )
-
+    st.caption(f"Active Role: **{st.session_state.ws_role}**")
     st.caption(f"Theme: **{st.session_state.theme_name}**")
     if st.button("⚙️ Customize Theme & Services", width="stretch", key="sidebar_settings_btn"):
         open_settings_dialog()
 
 
 # ---------------------------------------------------------------------------
-# Workspace Data & Global Top Header Bar (with Settings Icon at Top-Right)
+# Workspace Data & Always-Visible Top Brand + Horizontal Navigation Bar
 # ---------------------------------------------------------------------------
 custom_topics_list = [t.strip() for t in str(st.session_state.ws_custom_topics or "").split(",") if t.strip()]
 workspace_config: dict[str, Any] = {
@@ -758,6 +764,46 @@ workspace_config: dict[str, Any] = {
     "custom_topics": custom_topics_list,
     "tone": st.session_state.ws_tone,
 }
+
+preset_roles = echo_engine.INDUSTRY_PRESETS.get(
+    st.session_state.ws_industry,
+    echo_engine.INDUSTRY_PRESETS["Custom"],
+)["roles"]
+all_role_opts = list(dict.fromkeys(["All Roles", *preset_roles, *echo_engine.AVAILABLE_ROLES]))
+if st.session_state.ws_role not in all_role_opts:
+    st.session_state.ws_role = "All Roles"
+
+# Row 1: Top Brand Bar + Role Filter + Top-Right Settings Gear
+hdr_brand, hdr_role, hdr_settings = st.columns([6.8, 2.8, 2.4], gap="small")
+with hdr_brand:
+    org_initial = (st.session_state.ws_org_name[:1] or "E").upper()
+    st.markdown(
+        f"""
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:2px 0;">
+            <div style="width:34px;height:34px;border-radius:10px;background:{A['primary']};
+                color:#ffffff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;">
+                {_esc(org_initial)}
+            </div>
+            <span style="font-size:18px;font-weight:800;color:{T['text_main']};">Project Echo</span>
+            <span class="echo-chip echo-chip-accent">{_esc(st.session_state.ws_org_name)}</span>
+            <span class="echo-chip">{_esc(st.session_state.ws_industry)}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with hdr_role:
+    role_idx = all_role_opts.index(st.session_state.ws_role)
+    st.session_state.ws_role = st.selectbox(
+        "View As Role",
+        options=all_role_opts,
+        index=role_idx,
+        label_visibility="collapsed",
+        key="topbar_role_select",
+    )
+with hdr_settings:
+    if st.button("⚙️ Settings", width="stretch", key="topbar_settings_btn", help="Customize theme, brand accent, industry tuning, and enable/disable services"):
+        open_settings_dialog()
+
 role_filter = st.session_state.ws_role
 unit_label = st.session_state.ws_unit_label
 
@@ -770,28 +816,21 @@ eval_data = mem_payload.get("last_evaluation")
 active_page = st.session_state.nav_page
 sample_questions = echo_engine.suggest_sample_questions(memories, st.session_state.ws_industry)
 
-hdr_left, hdr_right = st.columns([9.5, 2.5])
-with hdr_left:
-    conflict_chip = (
-        f"<span class='echo-chip' style='border-color:#ef4444;color:#dc2626;'>{counts.get('conflicting', 0)} Conflict(s)</span>"
-        if svc.get("conflict_alerts", True) and counts.get("conflicting", 0) > 0
-        else ""
-    )
-    st.markdown(
-        f"""
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 0 12px 0;">
-            <span style="font-size:20px;font-weight:800;color:{T['text_main']};">{_esc(active_page)}</span>
-            <span class="echo-chip echo-chip-accent">{_esc(st.session_state.ws_org_name)}</span>
-            <span class="echo-chip">{_esc(st.session_state.ws_industry)}</span>
-            <span class="echo-chip">Role: {_esc(role_filter)}</span>
-            {conflict_chip}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-with hdr_right:
-    if st.button("⚙️ Settings", width="stretch", key="topbar_settings_btn", help="Customize theme, accent color, industry tuning, and enable/disable services"):
-        open_settings_dialog()
+# Row 2: Always-Visible Horizontal Top Navigation Bar
+nav_cols = st.columns(len(valid_pages), gap="small")
+for idx_nav, pg_name in enumerate(valid_pages):
+    is_active = pg_name == active_page
+    with nav_cols[idx_nav]:
+        st.button(
+            pg_name,
+            key=f"topnav_{idx_nav}",
+            type="primary" if is_active else "secondary",
+            width="stretch",
+            on_click=_go_to_page,
+            args=(pg_name,),
+        )
+
+st.markdown(f"<hr style='margin:6px 0 18px 0;border:none;border-top:1px solid {T['border']};'>", unsafe_allow_html=True)
 
 
 def _render_conflict_cards() -> None:
