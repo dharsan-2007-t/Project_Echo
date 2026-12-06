@@ -1,4 +1,4 @@
-"""Project Echo — Organizational Memory OS (Executive SaaS UI/UX)."""
+"""Project Echo — Customizable Organizational Memory Platform."""
 
 from __future__ import annotations
 
@@ -13,404 +13,212 @@ import streamlit.components.v1 as components
 import echo_engine
 
 st.set_page_config(
-    page_title="Project Echo — Company Memory & Decision Assistant",
+    page_title="Project Echo — Organizational Memory",
     page_icon="🧠",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-PAGES = [
-    "Home & Overview",
-    "Ask Echo",
-    "Add & Check Docs",
-    "Risk & Lesson Finder",
-    "Team Briefs",
-    "Knowledge Map & Quality",
-]
-
 # ---------------------------------------------------------------------------
-# Comprehensive Modern Dark SaaS Design System (CSS)
+# Theme & Accent Definitions (Light + Dark Executive Palettes)
 # ---------------------------------------------------------------------------
-st.markdown(
-    """
-<style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+THEMES: dict[str, dict[str, Any]] = {
+    "Daylight Executive": {
+        "is_dark": False,
+        "bg_canvas": "#f4f6fb",
+        "bg_sidebar": "#ffffff",
+        "bg_card": "#ffffff",
+        "bg_card_alt": "#f8fafc",
+        "bg_input": "#ffffff",
+        "border": "rgba(15, 23, 42, 0.10)",
+        "border_strong": "rgba(15, 23, 42, 0.18)",
+        "text_main": "#0f172a",
+        "text_muted": "#475569",
+        "text_soft": "#64748b",
+        "shadow": "0 4px 18px rgba(15, 23, 42, 0.05)",
+        "mermaid_bg": "#ffffff",
+        "mermaid_theme": "default",
+        "node_active": "fill:#ecfdf5,stroke:#10b981,stroke-width:2px,color:#065f46",
+        "node_superseded": "fill:#fffbeb,stroke:#f59e0b,stroke-width:2px,color:#92400e",
+        "node_conflict": "fill:#fef2f2,stroke:#ef4444,stroke-width:2.5px,color:#991b1b",
+        "banner_conflict_bg": "#fef2f2",
+        "banner_conflict_fg": "#7f1d1d",
+        "banner_sup_bg": "#fffbeb",
+        "banner_sup_fg": "#78350f",
+        "banner_ext_bg": "#eef2ff",
+        "banner_ext_fg": "#312e81",
+        "banner_new_bg": "#ecfdf5",
+        "banner_new_fg": "#064e3b",
+        "radar_bg": "#f0f9ff",
+        "radar_border": "#7dd3fc",
+        "radar_fg": "#0c4a6e",
+    },
+    "Warm Editorial": {
+        "is_dark": False,
+        "bg_canvas": "#faf8f4",
+        "bg_sidebar": "#f5f2eb",
+        "bg_card": "#ffffff",
+        "bg_card_alt": "#fcfbf8",
+        "bg_input": "#ffffff",
+        "border": "rgba(68, 64, 60, 0.12)",
+        "border_strong": "rgba(68, 64, 60, 0.22)",
+        "text_main": "#1c1917",
+        "text_muted": "#57534e",
+        "text_soft": "#78716c",
+        "shadow": "0 4px 16px rgba(28, 25, 23, 0.05)",
+        "mermaid_bg": "#ffffff",
+        "mermaid_theme": "default",
+        "node_active": "fill:#ecfdf5,stroke:#059669,stroke-width:2px,color:#064e3b",
+        "node_superseded": "fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f",
+        "node_conflict": "fill:#fee2e2,stroke:#dc2626,stroke-width:2.5px,color:#7f1d1d",
+        "banner_conflict_bg": "#fef2f2",
+        "banner_conflict_fg": "#7f1d1d",
+        "banner_sup_bg": "#fffbeb",
+        "banner_sup_fg": "#78350f",
+        "banner_ext_bg": "#eef2ff",
+        "banner_ext_fg": "#312e81",
+        "banner_new_bg": "#ecfdf5",
+        "banner_new_fg": "#064e3b",
+        "radar_bg": "#f0fdf4",
+        "radar_border": "#86efac",
+        "radar_fg": "#14532d",
+    },
+    "Midnight Slate": {
+        "is_dark": True,
+        "bg_canvas": "#090e1a",
+        "bg_sidebar": "#0d1424",
+        "bg_card": "#111a2e",
+        "bg_card_alt": "#0f172a",
+        "bg_input": "#0b1220",
+        "border": "rgba(148, 163, 184, 0.16)",
+        "border_strong": "rgba(148, 163, 184, 0.28)",
+        "text_main": "#f8fafc",
+        "text_muted": "#cbd5e1",
+        "text_soft": "#94a3b8",
+        "shadow": "0 10px 28px rgba(0, 0, 0, 0.28)",
+        "mermaid_bg": "#0b1220",
+        "mermaid_theme": "dark",
+        "node_active": "fill:#0f2922,stroke:#10b981,stroke-width:2px,color:#ecfdf5",
+        "node_superseded": "fill:#2b1f09,stroke:#f59e0b,stroke-width:2px,color:#fef3c7",
+        "node_conflict": "fill:#311018,stroke:#ef4444,stroke-width:2.5px,color:#ffe4e6",
+        "banner_conflict_bg": "rgba(127, 29, 29, 0.36)",
+        "banner_conflict_fg": "#ffe4e6",
+        "banner_sup_bg": "rgba(120, 53, 15, 0.36)",
+        "banner_sup_fg": "#fef3c7",
+        "banner_ext_bg": "rgba(49, 46, 129, 0.36)",
+        "banner_ext_fg": "#e0e7ff",
+        "banner_new_bg": "rgba(6, 78, 59, 0.34)",
+        "banner_new_fg": "#d1fae5",
+        "radar_bg": "rgba(8, 51, 68, 0.45)",
+        "radar_border": "rgba(34, 211, 238, 0.38)",
+        "radar_fg": "#e0f2fe",
+    },
+    "Emerald Calm": {
+        "is_dark": True,
+        "bg_canvas": "#071312",
+        "bg_sidebar": "#0a1b19",
+        "bg_card": "#0e2421",
+        "bg_card_alt": "#0b1e1b",
+        "bg_input": "#081715",
+        "border": "rgba(110, 231, 183, 0.16)",
+        "border_strong": "rgba(110, 231, 183, 0.30)",
+        "text_main": "#f0fdf4",
+        "text_muted": "#cbd5e1",
+        "text_soft": "#94a3b8",
+        "shadow": "0 10px 28px rgba(0, 0, 0, 0.30)",
+        "mermaid_bg": "#081715",
+        "mermaid_theme": "dark",
+        "node_active": "fill:#0f2922,stroke:#10b981,stroke-width:2px,color:#ecfdf5",
+        "node_superseded": "fill:#2b1f09,stroke:#f59e0b,stroke-width:2px,color:#fef3c7",
+        "node_conflict": "fill:#311018,stroke:#ef4444,stroke-width:2.5px,color:#ffe4e6",
+        "banner_conflict_bg": "rgba(127, 29, 29, 0.36)",
+        "banner_conflict_fg": "#ffe4e6",
+        "banner_sup_bg": "rgba(120, 53, 15, 0.36)",
+        "banner_sup_fg": "#fef3c7",
+        "banner_ext_bg": "rgba(49, 46, 129, 0.36)",
+        "banner_ext_fg": "#e0e7ff",
+        "banner_new_bg": "rgba(6, 78, 59, 0.38)",
+        "banner_new_fg": "#d1fae5",
+        "radar_bg": "rgba(6, 78, 59, 0.35)",
+        "radar_border": "rgba(52, 211, 153, 0.42)",
+        "radar_fg": "#d1fae5",
+    },
+}
 
-    :root {
-        --bg-canvas: #060913;
-        --bg-surface: #0d1424;
-        --bg-elevated: #121b30;
-        --border-subtle: rgba(148, 163, 184, 0.14);
-        --border-hover: rgba(99, 102, 241, 0.45);
-        --text-primary: #f8fafc;
-        --text-secondary: #94a3b8;
-        --accent-indigo: #6366f1;
-        --accent-cyan: #06b6d4;
-    }
-
-    html, body, [class*="css"] {
-        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    }
-
-    .stApp {
-        background:
-            radial-gradient(900px 420px at 15% -5%, rgba(79, 70, 229, 0.16), transparent 60%),
-            radial-gradient(700px 380px at 90% 0%, rgba(6, 182, 212, 0.10), transparent 55%),
-            var(--bg-canvas);
-        color: #e2e8f0;
-    }
-
-    #MainMenu { visibility: hidden; }
-    footer { visibility: hidden; }
-    [data-testid="stDeployButton"] { display: none; }
-
-    .block-container {
-        padding-top: 1.4rem;
-        padding-bottom: 3rem;
-        max-width: 1280px;
-    }
-
-    /* ---- Sidebar Shell & Nav Rail ---- */
-    section[data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #0a1020 0%, #070b15 100%);
-        border-right: 1px solid var(--border-subtle);
-    }
-    section[data-testid="stSidebar"] .block-container {
-        padding-top: 1.2rem;
-    }
-
-    /* Style sidebar radio as sleek app navigation links */
-    section[data-testid="stSidebar"] div[role="radiogroup"] {
-        gap: 6px;
-    }
-    section[data-testid="stSidebar"] div[role="radiogroup"] > label {
-        background: rgba(15, 23, 42, 0.45);
-        border: 1px solid rgba(148, 163, 184, 0.10);
-        border-radius: 12px;
-        padding: 9px 12px !important;
-        margin: 0 !important;
-        transition: all 0.18s ease;
-        cursor: pointer;
-    }
-    section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
-        background: rgba(99, 102, 241, 0.12);
-        border-color: rgba(99, 102, 241, 0.35);
-    }
-    section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
-        background: linear-gradient(135deg, rgba(79, 70, 229, 0.28), rgba(6, 182, 212, 0.14));
-        border-color: rgba(99, 102, 241, 0.65);
-        box-shadow: 0 4px 14px rgba(79, 70, 229, 0.18);
-    }
-    section[data-testid="stSidebar"] div[role="radiogroup"] > label p {
-        font-size: 13.5px !important;
-        font-weight: 600 !important;
-        color: #e2e8f0 !important;
-    }
-
-    /* ---- Inputs, Textareas, Selectboxes, Dropzone ---- */
-    .stTextInput input, .stTextArea textarea, .stSelectbox [data-baseweb="select"] > div,
-    .stMultiSelect [data-baseweb="select"] > div {
-        background-color: #0b1222 !important;
-        border: 1px solid rgba(148, 163, 184, 0.2) !important;
-        border-radius: 12px !important;
-        color: #f1f5f9 !important;
-    }
-    .stTextInput input:focus, .stTextArea textarea:focus {
-        border-color: #6366f1 !important;
-        box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22) !important;
-    }
-    [data-testid="stFileUploaderDropzone"] {
-        background: linear-gradient(180deg, rgba(15, 23, 42, 0.8), rgba(11, 17, 32, 0.9)) !important;
-        border: 1.5px dashed rgba(99, 102, 241, 0.45) !important;
-        border-radius: 16px !important;
-        padding: 18px !important;
-    }
-    [data-testid="stFileUploaderDropzone"]:hover {
-        border-color: #22d3ee !important;
-        background: rgba(15, 23, 42, 0.95) !important;
-    }
-
-    /* ---- Buttons ---- */
-    .stButton > button, .stDownloadButton > button {
-        border-radius: 11px !important;
-        font-weight: 600 !important;
-        font-size: 13px !important;
-        padding: 0.5rem 1rem !important;
-        border: 1px solid rgba(148, 163, 184, 0.22) !important;
-        background: rgba(18, 27, 48, 0.85) !important;
-        color: #e2e8f0 !important;
-        transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease !important;
-    }
-    .stButton > button:hover, .stDownloadButton > button:hover {
-        transform: translateY(-1px);
-        border-color: rgba(99, 102, 241, 0.6) !important;
-        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.45);
-    }
-    .stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {
-        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 60%, #0ea5e9 140%) !important;
-        border: none !important;
-        color: #ffffff !important;
-        box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35) !important;
-    }
-
-    /* ---- Expanders & Chat ---- */
-    [data-testid="stExpander"] {
-        background: rgba(13, 20, 36, 0.72) !important;
-        border: 1px solid var(--border-subtle) !important;
-        border-radius: 14px !important;
-    }
-    [data-testid="stChatMessage"] {
-        background: rgba(13, 20, 36, 0.82) !important;
-        border: 1px solid var(--border-subtle);
-        border-radius: 16px !important;
-        padding: 14px 18px !important;
-        margin-bottom: 10px !important;
-    }
-
-    /* ---- Custom Executive Cards ---- */
-    .echo-topbar {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        background: rgba(13, 20, 36, 0.78);
-        backdrop-filter: blur(12px);
-        border: 1px solid var(--border-subtle);
-        border-radius: 16px;
-        padding: 12px 18px;
-        margin-bottom: 20px;
-    }
-    .echo-topbar-title {
-        font-size: 16px;
-        font-weight: 700;
-        color: #f8fafc;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-    }
-    .echo-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        background: rgba(15, 23, 42, 0.85);
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        border-radius: 9999px;
-        padding: 4px 11px;
-        font-size: 12px;
-        color: #cbd5e1;
-        font-weight: 500;
-    }
-    .echo-chip-indigo {
-        background: rgba(99, 102, 241, 0.16);
-        border-color: rgba(99, 102, 241, 0.38);
-        color: #c7d2fe;
-    }
-
-    .echo-hero-card {
-        background: linear-gradient(135deg, rgba(23, 33, 58, 0.92) 0%, rgba(12, 18, 34, 0.96) 100%);
-        border: 1px solid rgba(99, 102, 241, 0.25);
-        border-radius: 20px;
-        padding: 26px 28px;
-        margin-bottom: 20px;
-        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32);
-    }
-    .echo-hero-h1 {
-        font-size: 28px;
-        font-weight: 800;
-        letter-spacing: -0.02em;
-        color: #ffffff;
-        margin: 0 0 8px 0;
-    }
-    .echo-hero-p {
-        font-size: 14.5px;
-        color: #cbd5e1;
-        line-height: 1.6;
-        max-width: 780px;
-        margin: 0;
-    }
-
-    .echo-kpi {
-        background: linear-gradient(160deg, rgba(18, 27, 48, 0.95) 0%, rgba(11, 17, 32, 0.96) 100%);
-        border: 1px solid var(--border-subtle);
-        border-radius: 16px;
-        padding: 16px 18px;
-        position: relative;
-        overflow: hidden;
-    }
-    .echo-kpi::before {
-        content: "";
-        position: absolute;
-        top: 0; left: 0; right: 0;
-        height: 3px;
-        background: var(--accent, #6366f1);
-    }
-    .echo-kpi-label {
-        font-size: 12px;
-        color: #94a3b8;
-        font-weight: 600;
-    }
-    .echo-kpi-val {
-        font-size: 30px;
-        font-weight: 800;
-        color: #f8fafc;
-        margin-top: 6px;
-        line-height: 1.1;
-    }
-    .echo-kpi-sub {
-        font-size: 11.5px;
-        color: #64748b;
-        margin-top: 6px;
-    }
-
-    .echo-action-card {
-        background: rgba(15, 23, 42, 0.72);
-        border: 1px solid var(--border-subtle);
-        border-radius: 16px;
-        padding: 18px 20px 10px 20px;
-        min-height: 132px;
-    }
-    .echo-action-title {
-        font-size: 15.5px;
-        font-weight: 700;
-        color: #f8fafc;
-        margin-bottom: 6px;
-    }
-    .echo-action-desc {
-        font-size: 13px;
-        color: #94a3b8;
-        line-height: 1.5;
-    }
-
-    .echo-surface {
-        background: rgba(13, 20, 36, 0.85);
-        border: 1px solid var(--border-subtle);
-        border-radius: 16px;
-        padding: 18px 20px;
-        margin-bottom: 14px;
-    }
-    .echo-empty-box {
-        background: rgba(13, 20, 36, 0.55);
-        border: 1.5px dashed rgba(148, 163, 184, 0.22);
-        border-radius: 18px;
-        padding: 36px 26px;
-        text-align: center;
-        color: #94a3b8;
-    }
-
-    .echo-banner {
-        border-radius: 16px;
-        padding: 18px 20px;
-        margin: 6px 0 14px 0;
-        border: 1px solid;
-    }
-    .echo-conflict {
-        background: linear-gradient(135deg, rgba(127, 29, 29, 0.36), rgba(69, 10, 10, 0.48));
-        border-color: rgba(248, 113, 113, 0.55);
-        color: #ffe4e6;
-    }
-    .echo-supersedes {
-        background: linear-gradient(135deg, rgba(120, 53, 15, 0.36), rgba(69, 26, 3, 0.48));
-        border-color: rgba(251, 191, 36, 0.55);
-        color: #fef3c7;
-    }
-    .echo-extends {
-        background: linear-gradient(135deg, rgba(49, 46, 129, 0.36), rgba(30, 27, 75, 0.48));
-        border-color: rgba(129, 140, 248, 0.55);
-        color: #e0e7ff;
-    }
-    .echo-new {
-        background: linear-gradient(135deg, rgba(6, 78, 59, 0.34), rgba(2, 44, 34, 0.48));
-        border-color: rgba(52, 211, 153, 0.50);
-        color: #d1fae5;
-    }
-
-    .echo-radar-card {
-        background: linear-gradient(145deg, rgba(8, 51, 68, 0.45), rgba(13, 20, 36, 0.90));
-        border: 1px solid rgba(34, 211, 238, 0.35);
-        border-radius: 16px;
-        padding: 18px 20px;
-        margin-bottom: 12px;
-    }
-
-    .echo-pill {
-        display: inline-block;
-        padding: 3px 10px;
-        border-radius: 9999px;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-    }
-    .pill-high { background: rgba(239, 68, 68, 0.22); color: #fda4af; border: 1px solid rgba(239, 68, 68, 0.45); }
-    .pill-medium { background: rgba(245, 158, 11, 0.22); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45); }
-    .pill-low { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
-
-    .echo-legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin-bottom: 12px;
-    }
-    .echo-legend-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        background: rgba(13, 20, 36, 0.85);
-        border: 1px solid var(--border-subtle);
-        border-radius: 9999px;
-        padding: 5px 13px;
-        font-size: 12px;
-        color: #cbd5e1;
-    }
-    .dot { width: 9px; height: 9px; border-radius: 9999px; display: inline-block; }
-</style>
-""",
-    unsafe_allow_html=True,
-)
+ACCENTS: dict[str, dict[str, str]] = {
+    "Indigo": {"primary": "#4f46e5", "hover": "#4338ca", "soft": "rgba(79, 70, 229, 0.12)"},
+    "Ocean Blue": {"primary": "#0284c7", "hover": "#0369a1", "soft": "rgba(2, 132, 199, 0.12)"},
+    "Emerald": {"primary": "#059669", "hover": "#047857", "soft": "rgba(5, 150, 105, 0.12)"},
+    "Amber Gold": {"primary": "#d97706", "hover": "#b45309", "soft": "rgba(217, 119, 6, 0.12)"},
+    "Rose Coral": {"primary": "#e11d48", "hover": "#be123c", "soft": "rgba(225, 29, 72, 0.12)"},
+    "Classic Slate": {"primary": "#334155", "hover": "#1e293b", "soft": "rgba(51, 65, 85, 0.12)"},
+}
 
 
 def _esc(val: Any) -> str:
     return html.escape("" if val is None else str(val))
 
 
-def _friendly_status_label(status: str) -> str:
+def _friendly_status(status: str) -> str:
     return {
         "ACTIVE": "Current & Active",
-        "SUPERSEDED": "Outdated (Replaced)",
-        "CONFLICTING": "Conflict Detected",
-        "CONFLICT": "Conflict Detected",
+        "SUPERSEDED": "Replaced by Newer",
+        "CONFLICTING": "Conflict Found",
+        "CONFLICT": "Conflict Found",
         "SUPERSEDES": "Replaces Older Rule",
-        "EXTENDS": "Builds on Existing Info",
-        "NEW": "New Knowledge Saved",
+        "EXTENDS": "Adds to Existing Info",
+        "NEW": "Saved to Library",
     }.get((status or "ACTIVE").upper(), str(status))
-
-
-def _go_to_page(page_name: str) -> None:
-    if page_name in PAGES:
-        st.session_state.nav_page = page_name
 
 
 def _init_session_state() -> None:
     store = echo_engine.load_store()
-    if "nav_page" not in st.session_state:
-        st.session_state.nav_page = PAGES[0]
+    saved = echo_engine.load_workspace_settings() or {}
+
+    if "theme_name" not in st.session_state:
+        st.session_state.theme_name = saved.get("theme_name") if saved.get("theme_name") in THEMES else "Daylight Executive"
+    if "accent_name" not in st.session_state:
+        st.session_state.accent_name = saved.get("accent_name") if saved.get("accent_name") in ACCENTS else "Indigo"
+    if "density" not in st.session_state:
+        st.session_state.density = saved.get("density") if saved.get("density") in {"Comfortable", "Compact"} else "Comfortable"
+    if "show_home_guide" not in st.session_state:
+        st.session_state.show_home_guide = bool(saved.get("show_home_guide", True))
+
+    if "enabled_services" not in st.session_state:
+        svc = dict(echo_engine.DEFAULT_ENABLED_SERVICES)
+        if isinstance(saved.get("enabled_services"), dict):
+            for k, v in saved["enabled_services"].items():
+                if k in svc:
+                    svc[k] = bool(v)
+        st.session_state.enabled_services = svc
+
     if "ws_industry" not in st.session_state:
-        st.session_state.ws_industry = store.get("industry") or "Software & Fintech"
+        st.session_state.ws_industry = saved.get("ws_industry") or store.get("industry") or "Software & Fintech"
+    preset = echo_engine.INDUSTRY_PRESETS.get(st.session_state.ws_industry, echo_engine.INDUSTRY_PRESETS["Custom"])
+
     if "ws_org_name" not in st.session_state:
-        st.session_state.ws_org_name = store.get("organization") or "NovaPay"
+        st.session_state.ws_org_name = saved.get("ws_org_name") or store.get("organization") or preset["default_org"]
+    if "ws_tagline" not in st.session_state:
+        st.session_state.ws_tagline = saved.get("ws_tagline") or preset["tagline"]
+    if "ws_unit_label" not in st.session_state:
+        st.session_state.ws_unit_label = saved.get("ws_unit_label") or preset["unit_label"]
     if "ws_categories" not in st.session_state:
-        preset = echo_engine.INDUSTRY_PRESETS.get(
-            st.session_state.ws_industry,
-            echo_engine.INDUSTRY_PRESETS["Custom"],
-        )
-        st.session_state.ws_categories = list(preset["categories"])
+        st.session_state.ws_categories = saved.get("ws_categories") or list(preset["categories"])
+    if "ws_custom_topics" not in st.session_state:
+        st.session_state.ws_custom_topics = saved.get("ws_custom_topics") or ""
     if "ws_tone" not in st.session_state:
-        st.session_state.ws_tone = "Strict Audit"
+        st.session_state.ws_tone = saved.get("ws_tone") or preset["tone"]
     if "ws_role" not in st.session_state:
-        st.session_state.ws_role = "All Roles"
+        st.session_state.ws_role = saved.get("ws_role") or "All Roles"
+
+    if "nav_page" not in st.session_state:
+        st.session_state.nav_page = "Home"
+    if "radar_mode" not in st.session_state:
+        st.session_state.radar_mode = "Find Similar Past Solutions"
     if "chat_history" not in st.session_state:
         st.session_state.chat_history = []
+    if "pending_home_question" not in st.session_state:
+        st.session_state.pending_home_question = None
     if "last_ingest" not in st.session_state:
         st.session_state.last_ingest = None
     if "ingest_text_draft" not in st.session_state:
@@ -432,178 +240,526 @@ def _init_session_state() -> None:
 _init_session_state()
 
 
-def _on_industry_preset_change() -> None:
-    preset_name = st.session_state.ws_industry_selector
-    st.session_state.ws_industry = preset_name
+def _persist_current_settings() -> None:
+    echo_engine.save_workspace_settings(
+        {
+            "theme_name": st.session_state.theme_name,
+            "accent_name": st.session_state.accent_name,
+            "density": st.session_state.density,
+            "show_home_guide": st.session_state.show_home_guide,
+            "enabled_services": st.session_state.enabled_services,
+            "ws_industry": st.session_state.ws_industry,
+            "ws_org_name": st.session_state.ws_org_name,
+            "ws_tagline": st.session_state.ws_tagline,
+            "ws_unit_label": st.session_state.ws_unit_label,
+            "ws_categories": st.session_state.ws_categories,
+            "ws_custom_topics": st.session_state.ws_custom_topics,
+            "ws_tone": st.session_state.ws_tone,
+            "ws_role": st.session_state.ws_role,
+        }
+    )
+
+
+def _apply_industry_preset(preset_name: str) -> None:
     preset = echo_engine.INDUSTRY_PRESETS.get(preset_name, echo_engine.INDUSTRY_PRESETS["Custom"])
+    st.session_state.ws_industry = preset_name
     st.session_state.ws_org_name = preset["default_org"]
+    st.session_state.ws_tagline = preset["tagline"]
+    st.session_state.ws_unit_label = preset["unit_label"]
     st.session_state.ws_categories = list(preset["categories"])
     st.session_state.ws_tone = preset["tone"]
     st.session_state.ws_role = "All Roles"
 
 
+def _go_to_page(page_name: str, radar_mode: str | None = None) -> None:
+    st.session_state.nav_page = page_name
+    if radar_mode:
+        st.session_state.radar_mode = radar_mode
+
+
+def _available_pages(svc: dict[str, bool]) -> list[str]:
+    pages = ["Home"]
+    if svc.get("ask_echo", True):
+        pages.append("Ask Echo")
+    if svc.get("doc_checker", True):
+        pages.append("Add & Check Docs")
+    if svc.get("lesson_finder", True) or svc.get("risk_check", True):
+        pages.append("Lessons & Risk Check")
+    if svc.get("team_briefs", True):
+        pages.append("Team Briefs")
+    pages.append("Company Library & Map")
+    return pages
+
+
+svc = st.session_state.enabled_services
+valid_pages = _available_pages(svc)
+if st.session_state.nav_page not in valid_pages:
+    st.session_state.nav_page = "Home"
+
 # ---------------------------------------------------------------------------
-# Sidebar: Brand Rail, Clean Page Navigation & Unified Workspace Setup
+# Inject Active Theme CSS
+# ---------------------------------------------------------------------------
+T = THEMES[st.session_state.theme_name]
+A = ACCENTS[st.session_state.accent_name]
+pad_block = "1.2rem" if st.session_state.density == "Comfortable" else "0.75rem"
+card_pad = "20px 22px" if st.session_state.density == "Comfortable" else "14px 16px"
+
+st.markdown(
+    f"""
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+    html, body, [class*="css"] {{
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        color: {T['text_main']};
+    }}
+
+    .stApp {{
+        background-color: {T['bg_canvas']};
+        color: {T['text_main']};
+    }}
+
+    #MainMenu {{ visibility: hidden; }}
+    footer {{ visibility: hidden; }}
+    [data-testid="stDeployButton"] {{ display: none; }}
+
+    .block-container {{
+        padding-top: {pad_block};
+        padding-bottom: 3rem;
+        max-width: 1280px;
+    }}
+
+    /* Headings & Text */
+    h1, h2, h3, h4, h5, h6, .stMarkdown p, .stMarkdown li {{
+        color: {T['text_main']};
+    }}
+    .stCaption, [data-testid="stCaptionContainer"] p {{
+        color: {T['text_soft']} !important;
+    }}
+
+    /* Sidebar */
+    section[data-testid="stSidebar"] {{
+        background-color: {T['bg_sidebar']};
+        border-right: 1px solid {T['border']};
+    }}
+    section[data-testid="stSidebar"] div[role="radiogroup"] {{
+        gap: 6px;
+    }}
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label {{
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 11px;
+        padding: 9px 12px !important;
+        margin: 0 !important;
+        transition: all 0.15s ease;
+    }}
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {{
+        background: {A['soft']};
+        border-color: {T['border']};
+    }}
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {{
+        background: {A['soft']};
+        border-color: {A['primary']};
+    }}
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label p {{
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        color: {T['text_main']} !important;
+    }}
+
+    /* Inputs & Dropzone */
+    .stTextInput input, .stTextArea textarea,
+    .stSelectbox [data-baseweb="select"] > div,
+    .stMultiSelect [data-baseweb="select"] > div {{
+        background-color: {T['bg_input']} !important;
+        border: 1px solid {T['border_strong']} !important;
+        border-radius: 11px !important;
+        color: {T['text_main']} !important;
+    }}
+    .stTextInput input::placeholder, .stTextArea textarea::placeholder {{
+        color: {T['text_soft']} !important;
+    }}
+    .stTextInput label, .stTextArea label, .stSelectbox label,
+    .stMultiSelect label, .stRadio label, .stCheckbox label {{
+        color: {T['text_main']} !important;
+        font-weight: 600 !important;
+    }}
+    [data-testid="stFileUploaderDropzone"] {{
+        background-color: {T['bg_card_alt']} !important;
+        border: 1.5px dashed {A['primary']} !important;
+        border-radius: 16px !important;
+        padding: 18px !important;
+    }}
+
+    /* Buttons */
+    .stButton > button, .stDownloadButton > button {{
+        border-radius: 11px !important;
+        font-weight: 600 !important;
+        font-size: 13px !important;
+        border: 1px solid {T['border_strong']} !important;
+        background-color: {T['bg_card']} !important;
+        color: {T['text_main']} !important;
+        box-shadow: {T['shadow']};
+        transition: transform 0.14s ease, border-color 0.14s ease !important;
+    }}
+    .stButton > button:hover, .stDownloadButton > button:hover {{
+        transform: translateY(-1px);
+        border-color: {A['primary']} !important;
+    }}
+    .stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {{
+        background-color: {A['primary']} !important;
+        border-color: {A['primary']} !important;
+        color: #ffffff !important;
+    }}
+    .stButton > button[kind="primary"]:hover, .stDownloadButton > button[kind="primary"]:hover {{
+        background-color: {A['hover']} !important;
+    }}
+
+    /* Expanders & Chat */
+    [data-testid="stExpander"] {{
+        background-color: {T['bg_card']} !important;
+        border: 1px solid {T['border']} !important;
+        border-radius: 14px !important;
+        box-shadow: {T['shadow']};
+    }}
+    [data-testid="stChatMessage"] {{
+        background-color: {T['bg_card']} !important;
+        border: 1px solid {T['border']} !important;
+        border-radius: 16px !important;
+        padding: 14px 18px !important;
+        box-shadow: {T['shadow']};
+    }}
+
+    /* Custom Surface Components */
+    .echo-card {{
+        background-color: {T['bg_card']};
+        border: 1px solid {T['border']};
+        border-radius: 16px;
+        padding: {card_pad};
+        box-shadow: {T['shadow']};
+        margin-bottom: 12px;
+    }}
+    .echo-hero {{
+        background-color: {T['bg_card']};
+        border: 1px solid {T['border']};
+        border-left: 5px solid {A['primary']};
+        border-radius: 18px;
+        padding: 22px 26px;
+        box-shadow: {T['shadow']};
+        margin-bottom: 18px;
+    }}
+    .echo-kpi {{
+        background-color: {T['bg_card']};
+        border: 1px solid {T['border']};
+        border-radius: 15px;
+        padding: 15px 18px;
+        box-shadow: {T['shadow']};
+        position: relative;
+        overflow: hidden;
+    }}
+    .echo-kpi::before {{
+        content: "";
+        position: absolute;
+        top: 0; left: 0; right: 0;
+        height: 3px;
+        background: var(--accent, {A['primary']});
+    }}
+    .echo-kpi-label {{ font-size: 12px; color: {T['text_soft']}; font-weight: 600; }}
+    .echo-kpi-val {{ font-size: 28px; font-weight: 800; color: {T['text_main']}; margin-top: 5px; line-height: 1.1; }}
+    .echo-kpi-sub {{ font-size: 11px; color: {T['text_soft']}; margin-top: 5px; }}
+
+    .echo-launcher {{
+        background-color: {T['bg_card']};
+        border: 1px solid {T['border']};
+        border-radius: 16px;
+        padding: 18px 18px 12px 18px;
+        box-shadow: {T['shadow']};
+        min-height: 124px;
+    }}
+    .echo-launcher-title {{ font-size: 15px; font-weight: 700; color: {T['text_main']}; margin-bottom: 6px; }}
+    .echo-launcher-desc {{ font-size: 12.5px; color: {T['text_muted']}; line-height: 1.48; }}
+
+    .echo-empty {{
+        background-color: {T['bg_card_alt']};
+        border: 1.5px dashed {T['border_strong']};
+        border-radius: 16px;
+        padding: 32px 24px;
+        text-align: center;
+        color: {T['text_muted']};
+    }}
+
+    .echo-chip {{
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background-color: {T['bg_card_alt']};
+        border: 1px solid {T['border']};
+        border-radius: 9999px;
+        padding: 4px 12px;
+        font-size: 12px;
+        color: {T['text_muted']};
+        font-weight: 600;
+    }}
+    .echo-chip-accent {{
+        background-color: {A['soft']};
+        border-color: {A['primary']};
+        color: {A['primary'] if not T['is_dark'] else '#e0e7ff'};
+    }}
+
+    .echo-banner {{
+        border-radius: 15px;
+        padding: 16px 18px;
+        margin: 6px 0 14px 0;
+        border: 1px solid;
+    }}
+    .echo-conflict {{ background: {T['banner_conflict_bg']}; border-color: #ef4444; color: {T['banner_conflict_fg']}; }}
+    .echo-supersedes {{ background: {T['banner_sup_bg']}; border-color: #f59e0b; color: {T['banner_sup_fg']}; }}
+    .echo-extends {{ background: {T['banner_ext_bg']}; border-color: #6366f1; color: {T['banner_ext_fg']}; }}
+    .echo-new {{ background: {T['banner_new_bg']}; border-color: #10b981; color: {T['banner_new_fg']}; }}
+
+    .echo-radar-card {{
+        background: {T['radar_bg']};
+        border: 1px solid {T['radar_border']};
+        color: {T['radar_fg']};
+        border-radius: 15px;
+        padding: 16px 18px;
+        margin-bottom: 12px;
+    }}
+
+    .echo-pill {{
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }}
+    .pill-high {{ background: rgba(239, 68, 68, 0.16); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.45); }}
+    .pill-medium {{ background: rgba(245, 158, 11, 0.16); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.45); }}
+    .pill-low {{ background: rgba(16, 185, 129, 0.16); color: #059669; border: 1px solid rgba(16, 185, 129, 0.45); }}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+# ---------------------------------------------------------------------------
+# Settings Modal Dialog (Triggered from Top-Right Gear Button)
+# ---------------------------------------------------------------------------
+@st.dialog("Workspace & Theme Settings", width="large")
+def open_settings_dialog() -> None:
+    st.caption("Tailor Project Echo's appearance, active services, and industry vocabulary for your organization.")
+    s_tab1, s_tab2, s_tab3, s_tab4 = st.tabs(
+        ["Appearance & Theme", "Services (On / Off)", "Industry & Tuning", "Sample Data"]
+    )
+
+    with s_tab1:
+        theme_pick = st.selectbox(
+            "Color Theme",
+            options=list(THEMES.keys()),
+            index=list(THEMES.keys()).index(st.session_state.theme_name),
+        )
+        accent_pick = st.selectbox(
+            "Brand Accent Color",
+            options=list(ACCENTS.keys()),
+            index=list(ACCENTS.keys()).index(st.session_state.accent_name),
+        )
+        density_pick = st.radio(
+            "Layout Spacing",
+            options=["Comfortable", "Compact"],
+            index=0 if st.session_state.density == "Comfortable" else 1,
+            horizontal=True,
+        )
+        guide_pick = st.checkbox(
+            "Show helpful quick-start tips on Home",
+            value=st.session_state.show_home_guide,
+        )
+
+    with s_tab2:
+        st.markdown("**Choose which services are active for your company.** Disabled services are hidden from the menu and Home page.")
+        c_s1, c_s2 = st.columns(2)
+        with c_s1:
+            svc_ask = st.toggle("Ask Echo (Q&A Assistant)", value=st.session_state.enabled_services.get("ask_echo", True))
+            svc_doc = st.toggle("Add & Check Documents", value=st.session_state.enabled_services.get("doc_checker", True))
+            svc_conf = st.toggle("Automatic Conflict Alerts", value=st.session_state.enabled_services.get("conflict_alerts", True))
+            svc_radar = st.toggle("Past Lesson Finder", value=st.session_state.enabled_services.get("lesson_finder", True))
+        with c_s2:
+            svc_risk = st.toggle("Pre-Approval Risk Check", value=st.session_state.enabled_services.get("risk_check", True))
+            svc_brief = st.toggle("Team Onboarding Briefs", value=st.session_state.enabled_services.get("team_briefs", True))
+            svc_map = st.toggle("Visual Knowledge Map", value=st.session_state.enabled_services.get("knowledge_map", True))
+            svc_qual = st.toggle("Accuracy & Quality Benchmark", value=st.session_state.enabled_services.get("quality_benchmark", True))
+
+    with s_tab3:
+        preset_keys = list(echo_engine.INDUSTRY_PRESETS.keys())
+        ind_idx = preset_keys.index(st.session_state.ws_industry) if st.session_state.ws_industry in preset_keys else preset_keys.index("Custom")
+        ind_pick = st.selectbox("Industry Template", options=preset_keys, index=ind_idx)
+
+        if st.button("Load Defaults for Selected Industry"):
+            _apply_industry_preset(ind_pick)
+            _persist_current_settings()
+            st.rerun()
+
+        org_pick = st.text_input("Company / Organization Name", value=st.session_state.ws_org_name)
+        tagline_pick = st.text_input("Home Welcome Tagline", value=st.session_state.ws_tagline)
+        unit_pick = st.text_input(
+            "Team / Group Label (e.g. Department, Plant, Practice Group, Project)",
+            value=st.session_state.ws_unit_label,
+        )
+        cats_pick = st.multiselect(
+            "Topics Echo Highlights in Documents",
+            options=echo_engine.ALL_KNOWLEDGE_CATEGORIES,
+            default=st.session_state.ws_categories,
+        )
+        custom_topics_pick = st.text_input(
+            "Custom Industry Keywords to Track (comma-separated)",
+            value=st.session_state.ws_custom_topics,
+            placeholder="e.g. HIPAA, ISO-9001, Cold Chain, SLA",
+        )
+        tone_labels = {
+            "Strict Audit": "Detailed (with exact policy quotes)",
+            "Executive Summary": "Short Executive Summary",
+        }
+        tone_pick = st.radio(
+            "Default Answer Style",
+            options=echo_engine.ANSWER_TONES,
+            format_func=lambda x: tone_labels.get(x, x),
+            index=echo_engine.ANSWER_TONES.index(st.session_state.ws_tone) if st.session_state.ws_tone in echo_engine.ANSWER_TONES else 0,
+            horizontal=True,
+        )
+
+    with s_tab4:
+        st.markdown("**Try Project Echo with Any Industry**")
+        st.caption("Generates 3 interconnected sample documents (a past fix, a company policy, and a conflicting proposal) tailored to any industry you enter.")
+        gen_ind = st.text_input("Target Industry", value=st.session_state.ws_industry, key="dlg_gen_ind")
+        gen_org = st.text_input("Target Company Name", value=st.session_state.ws_org_name, key="dlg_gen_org")
+
+        d_col1, d_col2 = st.columns(2)
+        with d_col1:
+            if st.button("Generate 3-Doc Industry Demo", type="primary", width="stretch"):
+                with st.spinner(f"Creating sample workspace for {gen_org} ({gen_ind})..."):
+                    try:
+                        echo_engine.generate_custom_industry_workspace(
+                            gen_ind,
+                            gen_org,
+                            workspace_config={
+                                "industry": gen_ind,
+                                "org_name": gen_org,
+                                "categories": st.session_state.ws_categories,
+                                "tone": st.session_state.ws_tone,
+                            },
+                        )
+                        st.session_state.ws_industry = gen_ind if gen_ind in echo_engine.INDUSTRY_PRESETS else "Custom"
+                        st.session_state.ws_org_name = gen_org
+                        st.session_state.chat_history = []
+                        st.session_state.last_ingest = None
+                        st.session_state.radar_result = None
+                        st.session_state.sim_result = None
+                        st.session_state.onboarding_brief = None
+                        _persist_current_settings()
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not create demo: {exc}")
+        with d_col2:
+            if st.button("Restore NovaPay Demo (11 Docs)", width="stretch"):
+                echo_engine.reset_memory_store()
+                _apply_industry_preset("Software & Fintech")
+                st.session_state.chat_history = []
+                st.session_state.last_ingest = None
+                st.session_state.radar_result = None
+                st.session_state.sim_result = None
+                st.session_state.onboarding_brief = None
+                _persist_current_settings()
+                st.rerun()
+
+    st.divider()
+    if st.button("Save & Apply Settings", type="primary", width="stretch"):
+        st.session_state.theme_name = theme_pick
+        st.session_state.accent_name = accent_pick
+        st.session_state.density = density_pick
+        st.session_state.show_home_guide = guide_pick
+        st.session_state.enabled_services = {
+            "ask_echo": svc_ask,
+            "doc_checker": svc_doc,
+            "conflict_alerts": svc_conf,
+            "lesson_finder": svc_radar,
+            "risk_check": svc_risk,
+            "team_briefs": svc_brief,
+            "knowledge_map": svc_map,
+            "quality_benchmark": svc_qual,
+        }
+        st.session_state.ws_industry = ind_pick
+        st.session_state.ws_org_name = org_pick.strip() or "Your Organization"
+        st.session_state.ws_tagline = tagline_pick.strip() or echo_engine.INDUSTRY_PRESETS["Custom"]["tagline"]
+        st.session_state.ws_unit_label = unit_pick.strip() or "Department / Team"
+        st.session_state.ws_categories = cats_pick or list(echo_engine.ALL_KNOWLEDGE_CATEGORIES)
+        st.session_state.ws_custom_topics = custom_topics_pick.strip()
+        st.session_state.ws_tone = tone_pick
+        _persist_current_settings()
+        st.rerun()
+
+
+# ---------------------------------------------------------------------------
+# Sidebar Navigation Rail
 # ---------------------------------------------------------------------------
 with st.sidebar:
     health = echo_engine.get_health()
-    status_dot = "#10b981" if health["api_configured"] else "#f59e0b"
-    status_txt = "AI Assistant Ready" if health["api_configured"] else "API Key Needed"
-
+    org_initial = (st.session_state.ws_org_name[:1] or "E").upper()
     st.markdown(
         f"""
         <div style="display:flex;align-items:center;gap:12px;padding:4px 2px 14px 2px;">
-            <div style="width:40px;height:40px;border-radius:12px;
-                background:linear-gradient(135deg,#4f46e5,#06b6d4);
-                display:flex;align-items:center;justify-content:center;
-                box-shadow:0 6px 18px rgba(79,70,229,0.35);">
-                <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m9-9H3m15.364-6.364l-12.728 12.728m0-12.728l12.728 12.728" />
-                </svg>
+            <div style="width:38px;height:38px;border-radius:11px;
+                background:{A['primary']};color:#ffffff;font-weight:800;font-size:17px;
+                display:flex;align-items:center;justify-content:center;">
+                {_esc(org_initial)}
             </div>
             <div>
-                <div style="font-size:17px;font-weight:800;color:#ffffff;letter-spacing:-0.01em;">Project Echo</div>
-                <div style="font-size:11.5px;color:#94a3b8;display:flex;align-items:center;gap:6px;">
-                    <span style="width:7px;height:7px;border-radius:9999px;background:{status_dot};display:inline-block;"></span>
-                    {status_txt}
-                </div>
+                <div style="font-size:15.5px;font-weight:800;color:{T['text_main']};">{_esc(st.session_state.ws_org_name)}</div>
+                <div style="font-size:11.5px;color:{T['text_soft']};">Project Echo · {_esc(st.session_state.ws_industry)}</div>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    st.markdown("<div style='font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#64748b;margin-bottom:6px;'>Workspace Pages</div>", unsafe_allow_html=True)
     st.radio(
-        "Navigation",
-        options=PAGES,
+        "Menu",
+        options=valid_pages,
         key="nav_page",
         label_visibility="collapsed",
     )
 
     st.divider()
+    preset_roles = echo_engine.INDUSTRY_PRESETS.get(
+        st.session_state.ws_industry,
+        echo_engine.INDUSTRY_PRESETS["Custom"],
+    )["roles"]
+    all_role_opts = list(dict.fromkeys(["All Roles", *preset_roles, *echo_engine.AVAILABLE_ROLES]))
+    role_idx = all_role_opts.index(st.session_state.ws_role) if st.session_state.ws_role in all_role_opts else 0
+    st.session_state.ws_role = st.selectbox(
+        "View As Role",
+        options=all_role_opts,
+        index=role_idx,
+    )
 
-    with st.expander("Company & Role Settings", expanded=False):
-        preset_keys = list(echo_engine.INDUSTRY_PRESETS.keys())
-        current_idx = (
-            preset_keys.index(st.session_state.ws_industry)
-            if st.session_state.ws_industry in preset_keys
-            else preset_keys.index("Custom")
-        )
-        st.selectbox(
-            "Industry Template",
-            options=preset_keys,
-            index=current_idx,
-            key="ws_industry_selector",
-            on_change=_on_industry_preset_change,
-        )
-
-        st.session_state.ws_org_name = st.text_input(
-            "Company Name",
-            value=st.session_state.ws_org_name,
-        )
-
-        st.session_state.ws_categories = st.multiselect(
-            "Topics Echo Highlights",
-            options=echo_engine.ALL_KNOWLEDGE_CATEGORIES,
-            default=st.session_state.ws_categories,
-        )
-
-        tone_labels = {
-            "Strict Audit": "Detailed (with exact policy quotes)",
-            "Executive Summary": "Short Executive Summary",
-        }
-        st.session_state.ws_tone = st.radio(
-            "Answer Style",
-            options=echo_engine.ANSWER_TONES,
-            format_func=lambda x: tone_labels.get(x, x),
-            index=echo_engine.ANSWER_TONES.index(st.session_state.ws_tone)
-            if st.session_state.ws_tone in echo_engine.ANSWER_TONES
-            else 0,
-        )
-
-        preset_roles = echo_engine.INDUSTRY_PRESETS.get(
-            st.session_state.ws_industry,
-            echo_engine.INDUSTRY_PRESETS["Custom"],
-        )["roles"]
-        all_role_opts = list(dict.fromkeys(["All Roles", *preset_roles, *echo_engine.AVAILABLE_ROLES]))
-        role_idx = (
-            all_role_opts.index(st.session_state.ws_role)
-            if st.session_state.ws_role in all_role_opts
-            else 0
-        )
-        st.session_state.ws_role = st.selectbox(
-            "View As Role",
-            options=all_role_opts,
-            index=role_idx,
-        )
-
-    with st.expander("Switch Sample Industry", expanded=False):
-        st.caption("Try Echo with any custom company and industry (creates 3 interconnected sample docs).")
-        demo_ind = st.text_input(
-            "Sample Industry",
-            value=st.session_state.ws_industry,
-            placeholder="e.g. Healthcare, Retail, Logistics",
-        )
-        demo_org = st.text_input(
-            "Sample Company",
-            value=st.session_state.ws_org_name,
-            placeholder="e.g. Meridian Health",
-        )
-        if st.button("Generate 3-Doc Demo", type="primary", width="stretch"):
-            with st.spinner(f"Building sample workspace for {demo_org}..."):
-                try:
-                    workspace_cfg_gen = {
-                        "industry": demo_ind,
-                        "org_name": demo_org,
-                        "categories": st.session_state.ws_categories or echo_engine.ALL_KNOWLEDGE_CATEGORIES,
-                        "tone": st.session_state.ws_tone,
-                    }
-                    gen_res = echo_engine.generate_custom_industry_workspace(
-                        demo_ind,
-                        demo_org,
-                        workspace_config=workspace_cfg_gen,
-                    )
-                    st.session_state.ws_industry = demo_ind
-                    st.session_state.ws_org_name = demo_org
-                    st.session_state.chat_history = []
-                    st.session_state.last_ingest = None
-                    st.session_state.radar_result = None
-                    st.session_state.sim_result = None
-                    st.session_state.onboarding_brief = None
-                    st.success(f"Created {gen_res['generated_count']} docs for {demo_org}!")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Could not generate demo: {exc}")
-
-    if st.button("Reset to NovaPay Demo (11 Docs)", width="stretch"):
-        echo_engine.reset_memory_store()
-        st.session_state.ws_industry = "Software & Fintech"
-        st.session_state.ws_org_name = "NovaPay"
-        st.session_state.ws_categories = list(
-            echo_engine.INDUSTRY_PRESETS["Software & Fintech"]["categories"]
-        )
-        st.session_state.ws_tone = "Strict Audit"
-        st.session_state.ws_role = "All Roles"
-        st.session_state.chat_history = []
-        st.session_state.last_ingest = None
-        st.session_state.radar_result = None
-        st.session_state.sim_result = None
-        st.session_state.onboarding_brief = None
-        st.success("Restored NovaPay demo (11 documents).")
-        st.rerun()
+    st.caption(f"Theme: **{st.session_state.theme_name}**")
+    if st.button("⚙️ Customize Theme & Services", width="stretch", key="sidebar_settings_btn"):
+        open_settings_dialog()
 
 
 # ---------------------------------------------------------------------------
-# Shared Data & Compact Context Top Bar
+# Workspace Data & Global Top Header Bar (with Settings Icon at Top-Right)
 # ---------------------------------------------------------------------------
+custom_topics_list = [t.strip() for t in str(st.session_state.ws_custom_topics or "").split(",") if t.strip()]
 workspace_config: dict[str, Any] = {
     "industry": st.session_state.ws_industry,
     "org_name": st.session_state.ws_org_name,
     "categories": st.session_state.ws_categories or echo_engine.ALL_KNOWLEDGE_CATEGORIES,
+    "custom_topics": custom_topics_list,
     "tone": st.session_state.ws_tone,
 }
 role_filter = st.session_state.ws_role
+unit_label = st.session_state.ws_unit_label
 
 mem_payload = echo_engine.get_memories(role=role_filter)
 memories = mem_payload.get("memories", [])
@@ -612,30 +768,35 @@ projects = mem_payload.get("projects", [])
 eval_data = mem_payload.get("last_evaluation")
 
 active_page = st.session_state.nav_page
-tone_short = "Detailed Audit" if st.session_state.ws_tone == "Strict Audit" else "Executive Summary"
+sample_questions = echo_engine.suggest_sample_questions(memories, st.session_state.ws_industry)
 
-st.markdown(
-    f"""
-    <div class="echo-topbar">
-        <div class="echo-topbar-title">
-            <span>{_esc(active_page)}</span>
-            <span class="echo-chip echo-chip-indigo">{_esc(st.session_state.ws_org_name)}</span>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+hdr_left, hdr_right = st.columns([9.5, 2.5])
+with hdr_left:
+    conflict_chip = (
+        f"<span class='echo-chip' style='border-color:#ef4444;color:#dc2626;'>{counts.get('conflicting', 0)} Conflict(s)</span>"
+        if svc.get("conflict_alerts", True) and counts.get("conflicting", 0) > 0
+        else ""
+    )
+    st.markdown(
+        f"""
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 0 12px 0;">
+            <span style="font-size:20px;font-weight:800;color:{T['text_main']};">{_esc(active_page)}</span>
+            <span class="echo-chip echo-chip-accent">{_esc(st.session_state.ws_org_name)}</span>
             <span class="echo-chip">{_esc(st.session_state.ws_industry)}</span>
-            <span class="echo-chip">Role: <strong>{_esc(role_filter)}</strong></span>
-            <span class="echo-chip">Docs: <strong>{counts.get('total', 0)}</strong></span>
-            <span class="echo-chip" style="border-color:{'rgba(244,63,94,0.45);color:#fda4af;' if counts.get('conflicting', 0) > 0 else 'rgba(16,185,129,0.4);color:#6ee7b7;'}">
-                Conflicts: <strong>{counts.get('conflicting', 0)}</strong>
-            </span>
+            <span class="echo-chip">Role: {_esc(role_filter)}</span>
+            {conflict_chip}
         </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+        """,
+        unsafe_allow_html=True,
+    )
+with hdr_right:
+    if st.button("⚙️ Settings", width="stretch", key="topbar_settings_btn", help="Customize theme, accent color, industry tuning, and enable/disable services"):
+        open_settings_dialog()
 
 
 def _render_conflict_cards() -> None:
+    if not svc.get("conflict_alerts", True):
+        return
     seen_pairs: set[tuple[str, str]] = set()
     conflict_cards = []
     for m in memories:
@@ -645,17 +806,17 @@ def _render_conflict_cards() -> None:
                 seen_pairs.add(pair)
                 conflict_cards.append((m, c))
     if not conflict_cards:
-        st.success("No unresolved rule conflicts in your current view.")
+        st.success("No rule conflicts detected in your current view.")
         return
     for m, c in conflict_cards:
         st.markdown(
             f"""
             <div class="echo-banner echo-conflict" style="margin:8px 0;">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                    <strong style="font-size:14.5px;">{_esc(m['title'])} ({_esc(m['date'])}) &nbsp;vs.&nbsp; {_esc(c['title'])}</strong>
-                    <span class="echo-pill pill-high">Needs Resolution</span>
+                    <strong style="font-size:14px;">{_esc(m['title'])} ({_esc(m['date'])}) &nbsp;vs.&nbsp; {_esc(c['title'])}</strong>
+                    <span class="echo-pill pill-high">Needs Review</span>
                 </div>
-                <div style="font-size:13.5px;margin-top:6px;line-height:1.5;">{_esc(c['reason'])}</div>
+                <div style="font-size:13px;margin-top:6px;line-height:1.5;">{_esc(c['reason'])}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -678,9 +839,9 @@ def _build_safe_mermaid_map(memories_list: list[dict[str, Any]]) -> str:
 
     lines: list[str] = [
         "flowchart LR",
-        "    classDef activeNode fill:#0f2922,stroke:#10b981,stroke-width:2px,color:#ecfdf5",
-        "    classDef supersededNode fill:#2b1f09,stroke:#f59e0b,stroke-width:2px,color:#fef3c7",
-        "    classDef conflictNode fill:#311018,stroke:#ef4444,stroke-width:2.5px,color:#ffe4e6",
+        f"    classDef activeNode {T['node_active']}",
+        f"    classDef supersededNode {T['node_superseded']}",
+        f"    classDef conflictNode {T['node_conflict']}",
     ]
 
     sorted_mems = sorted(memories_list, key=lambda x: x.get("date") or "")
@@ -764,110 +925,144 @@ def _build_safe_mermaid_map(memories_list: list[dict[str, Any]]) -> str:
 
 
 # ===========================================================================
-# PAGE 1: HOME & OVERVIEW
+# PAGE 1: HOME (Complete Launchpad for ALL Enabled Services)
 # ===========================================================================
-if active_page == "Home & Overview":
+if active_page == "Home":
     st.markdown(
         f"""
-        <div class="echo-hero-card">
-            <h1 class="echo-hero-h1">Welcome to {_esc(st.session_state.ws_org_name)}'s Living Memory</h1>
-            <p class="echo-hero-p">
-                Never lose a hard-earned lesson or approve a conflicting rule again.
-                Echo reads your company's documents, spots contradictions across teams, remembers what worked before,
-                and answers questions strictly from verified records.
-            </p>
+        <div class="echo-hero">
+            <div style="font-size:26px;font-weight:800;color:{T['text_main']};margin-bottom:6px;">
+                {_esc(st.session_state.ws_org_name)} Knowledge Hub
+            </div>
+            <div style="font-size:14.5px;color:{T['text_muted']};line-height:1.55;max-width:820px;">
+                {_esc(st.session_state.ws_tagline)}
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    avg_eval_str = (
-        f"{eval_data.get('overall_score', 0):.0f}%"
-        if eval_data and eval_data.get("overall_score") is not None
-        else "Not Run"
-    )
-    k1, k2, k3, k4, k5 = st.columns(5)
-    k1.markdown(
-        f"<div class='echo-kpi' style='--accent:#6366f1;'><div class='echo-kpi-label'>Saved Documents</div>"
-        f"<div class='echo-kpi-val'>{counts.get('total', 0)}</div>"
-        f"<div class='echo-kpi-sub'>In current role view</div></div>",
-        unsafe_allow_html=True,
-    )
-    k2.markdown(
-        f"<div class='echo-kpi' style='--accent:#10b981;'><div class='echo-kpi-label'>Current Rules & Decisions</div>"
-        f"<div class='echo-kpi-val' style='color:#34d399'>{counts.get('active', 0)}</div>"
-        f"<div class='echo-kpi-sub'>Active & verified</div></div>",
-        unsafe_allow_html=True,
-    )
-    k3.markdown(
-        f"<div class='echo-kpi' style='--accent:#f43f5e;'><div class='echo-kpi-label'>Conflicts to Resolve</div>"
-        f"<div class='echo-kpi-val' style='color:#fb7185'>{counts.get('conflicting', 0)}</div>"
-        f"<div class='echo-kpi-sub'>Clashing policies</div></div>",
-        unsafe_allow_html=True,
-    )
-    k4.markdown(
-        f"<div class='echo-kpi' style='--accent:#f59e0b;'><div class='echo-kpi-label'>Outdated / Replaced</div>"
-        f"<div class='echo-kpi-val' style='color:#fbbf24'>{counts.get('superseded', 0)}</div>"
-        f"<div class='echo-kpi-sub'>Saved for audit trail</div></div>",
-        unsafe_allow_html=True,
-    )
-    k5.markdown(
-        f"<div class='echo-kpi' style='--accent:#a855f7;'><div class='echo-kpi-label'>Accuracy Score</div>"
-        f"<div class='echo-kpi-val' style='color:#c084fc'>{avg_eval_str}</div>"
-        f"<div class='echo-kpi-sub'>10-test quality check</div></div>",
-        unsafe_allow_html=True,
-    )
+    # Quick Ask right from the Home page (when Ask Echo is enabled)
+    if svc.get("ask_echo", True):
+        qa_c1, qa_c2 = st.columns([9, 3])
+        with qa_c1:
+            home_q = st.text_input(
+                "Ask a quick question",
+                placeholder=f"Ask anything about {st.session_state.ws_org_name}'s rules, procedures, or past lessons...",
+                label_visibility="collapsed",
+                key="home_quick_ask_input",
+            )
+        with qa_c2:
+            if st.button("Ask Echo →", type="primary", width="stretch", key="home_quick_ask_btn"):
+                if home_q.strip():
+                    st.session_state.pending_home_question = home_q.strip()
+                    st.session_state.nav_page = "Ask Echo"
+                    st.rerun()
+
+    # Dynamic KPI row adapting to enabled services
+    kpi_items = [
+        ("Saved Documents", counts.get("total", 0), f"Scoped to {role_filter}", A["primary"]),
+        ("Active Rules & Decisions", counts.get("active", 0), "Currently in effect", "#10b981"),
+        ("Replaced / Historical", counts.get("superseded", 0), "Kept for history", "#f59e0b"),
+    ]
+    if svc.get("conflict_alerts", True):
+        kpi_items.append(("Conflicts to Review", counts.get("conflicting", 0), "Clashing documents", "#ef4444"))
+    if svc.get("quality_benchmark", True):
+        score_str = f"{eval_data.get('overall_score', 0):.0f}%" if eval_data and eval_data.get("overall_score") is not None else "Not Run"
+        kpi_items.append(("Verification Score", score_str, "10-test accuracy check", "#8b5cf6"))
+
+    kpi_cols = st.columns(len(kpi_items))
+    for col, (lbl, val, sub, accent_hex) in zip(kpi_cols, kpi_items):
+        col.markdown(
+            f"<div class='echo-kpi' style='--accent:{accent_hex};'>"
+            f"<div class='echo-kpi-label'>{_esc(lbl)}</div>"
+            f"<div class='echo-kpi-val'>{_esc(val)}</div>"
+            f"<div class='echo-kpi-sub'>{_esc(sub)}</div></div>",
+            unsafe_allow_html=True,
+        )
 
     st.write("")
-    st.markdown("#### Quick Actions")
-    a1, a2, a3 = st.columns(3, gap="medium")
-    with a1:
-        st.markdown(
-            "<div class='echo-action-card'>"
-            "<div class='echo-action-title'>Ask a Question</div>"
-            "<div class='echo-action-desc'>Get fast, verified answers about company rules, past incidents, and current standards—with exact source links.</div>"
-            "</div>",
-            unsafe_allow_html=True,
+
+    # Complete All-Services Launcher Grid on Home
+    st.markdown("#### Everything Available in Your Workspace")
+    launcher_cards: list[tuple[str, str, str, str, str | None]] = []
+    if svc.get("ask_echo", True):
+        launcher_cards.append(
+            ("Ask Echo (Q&A)", "Get instant, verified answers backed by exact source documents and dates.", "Ask Echo", "Open Q&A →", None)
         )
-        st.button("Open Ask Echo →", type="primary", width="stretch", on_click=_go_to_page, args=("Ask Echo",))
-    with a2:
-        st.markdown(
-            "<div class='echo-action-card'>"
-            "<div class='echo-action-title'>Add & Check a Document</div>"
-            "<div class='echo-action-desc'>Drop a PDF, Word note, Markdown, or CSV. Echo checks for rule conflicts and surfaces relevant past team fixes.</div>"
-            "</div>",
-            unsafe_allow_html=True,
+    if svc.get("doc_checker", True):
+        launcher_cards.append(
+            ("Add & Check Documents", f"Upload PDF, Word-text, or CSV files for any {unit_label.lower()} to check for conflicts.", "Add & Check Docs", "Upload or Paste →", None)
         )
-        st.button("Upload or Paste Doc →", width="stretch", on_click=_go_to_page, args=("Add & Check Docs",))
-    with a3:
-        st.markdown(
-            "<div class='echo-action-card'>"
-            "<div class='echo-action-title'>Check a Plan Before Approving</div>"
-            "<div class='echo-action-desc'>Paste a new proposal or SOP change before signing off to catch hidden policy clashes or repeated mistakes.</div>"
-            "</div>",
-            unsafe_allow_html=True,
+    if svc.get("lesson_finder", True):
+        launcher_cards.append(
+            ("Past Lesson Finder", f"Surface solved problems and proven fixes from other {unit_label.lower()}s.", "Lessons & Risk Check", "Find Lessons →", "Find Similar Past Solutions")
         )
-        st.button("Run Risk Check →", width="stretch", on_click=_go_to_page, args=("Risk & Lesson Finder",))
+    if svc.get("risk_check", True):
+        launcher_cards.append(
+            ("Pre-Approval Risk Check", "Stress-test a new proposal or SOP change before approving it.", "Lessons & Risk Check", "Check a Plan →", "Check a Plan Before Approving")
+        )
+    if svc.get("team_briefs", True):
+        launcher_cards.append(
+            ("Team Onboarding Briefs", f"Generate a downloadable executive summary for any {unit_label.lower()}.", "Team Briefs", "Create Brief →", None)
+        )
+    if svc.get("knowledge_map", True) or svc.get("quality_benchmark", True):
+        launcher_cards.append(
+            ("Knowledge Library & Map", "Browse all company documents, view the visual relationship map, or run quality checks.", "Company Library & Map", "Open Library →", None)
+        )
+
+    for row_start in range(0, len(launcher_cards), 3):
+        row_items = launcher_cards[row_start : row_start + 3]
+        cols = st.columns(3, gap="medium")
+        for idx_c, (title, desc, target_pg, btn_lbl, mode_arg) in enumerate(row_items):
+            with cols[idx_c]:
+                st.markdown(
+                    f"<div class='echo-launcher'>"
+                    f"<div class='echo-launcher-title'>{_esc(title)}</div>"
+                    f"<div class='echo-launcher-desc'>{_esc(desc)}</div>"
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+                st.button(
+                    btn_lbl,
+                    key=f"home_launch_{row_start}_{idx_c}",
+                    width="stretch",
+                    on_click=_go_to_page,
+                    args=(target_pg, mode_arg),
+                )
 
     st.write("")
-    col_home_l, col_home_r = st.columns([6, 6], gap="large")
-    with col_home_l:
-        st.markdown("#### Rule Conflicts Requiring Attention")
-        _render_conflict_cards()
+    if st.session_state.show_home_guide:
+        st.markdown(
+            f"<div class='echo-card' style='padding:14px 18px;font-size:13px;color:{T['text_muted']};'>"
+            f"<strong>Tailored for {_esc(st.session_state.ws_industry)}:</strong> "
+            f"Click <strong>⚙️ Settings</strong> in the top-right corner anytime to change the color theme, switch industries, tune tracked topics, or turn any service on or off."
+            f"</div>",
+            unsafe_allow_html=True,
+        )
 
-    with col_home_r:
-        st.markdown("#### Recent Company Knowledge")
+    col_h_l, col_h_r = st.columns([6, 6], gap="large")
+    with col_h_l:
+        if svc.get("conflict_alerts", True):
+            st.markdown("#### Active Rule Conflicts")
+            _render_conflict_cards()
+        else:
+            st.markdown("#### Active Topics Tracked")
+            topics_str = ", ".join(workspace_config["categories"] + custom_topics_list)
+            st.info(f"Highlighting: {topics_str}")
+
+    with col_h_r:
+        st.markdown(f"#### Recent {unit_label} Documents")
         for m in memories[:4]:
-            st_lbl = _friendly_status_label(m.get("lifecycle_status", "ACTIVE"))
             st.markdown(
                 f"""
-                <div class="echo-surface" style="padding:14px 16px;margin-bottom:10px;">
+                <div class="echo-card" style="padding:14px 16px;margin-bottom:10px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                        <strong style="font-size:13.5px;color:#f8fafc;">{_esc(m['title'])}</strong>
-                        <span style="font-size:11px;color:#94a3b8;white-space:nowrap;">{_esc(m['date'])}</span>
+                        <strong style="font-size:13.5px;color:{T['text_main']};">{_esc(m['title'])}</strong>
+                        <span style="font-size:11.5px;color:{T['text_soft']};white-space:nowrap;">{_esc(m['date'])}</span>
                     </div>
-                    <div style="font-size:12px;color:#94a3b8;margin-top:3px;">{_esc(m['project'])} · {_esc(st_lbl)}</div>
-                    <div style="font-size:12.5px;color:#cbd5e1;margin-top:6px;line-height:1.45;">{_esc((m.get('summary') or '')[:155])}...</div>
+                    <div style="font-size:12px;color:{T['text_soft']};margin-top:2px;">{_esc(m['project'])} · {_esc(_friendly_status(m.get('lifecycle_status', 'ACTIVE')))}</div>
+                    <div style="font-size:12.5px;color:{T['text_muted']};margin-top:6px;line-height:1.45;">{_esc((m.get('summary') or '')[:150])}...</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -875,14 +1070,14 @@ if active_page == "Home & Overview":
 
 
 # ===========================================================================
-# PAGE 2: ASK ECHO
+# PAGE 2: ASK ECHO (Q&A)
 # ===========================================================================
 elif active_page == "Ask Echo":
     st.markdown(
-        f"<div class='echo-surface' style='padding:14px 18px;'>"
-        f"<strong style='color:#f8fafc;'>Strictly Verified Answers for {_esc(st.session_state.ws_org_name)}</strong>"
-        f"<div style='font-size:12.5px;color:#94a3b8;margin-top:3px;'>"
-        f"Style: <strong>{_esc(tone_short)}</strong> · Every fact cites its exact source document. If Echo doesn't have verified proof, it will clearly say so instead of guessing."
+        f"<div class='echo-card' style='padding:14px 18px;'>"
+        f"<strong>Ask Echo — Verified Answers for {_esc(st.session_state.ws_org_name)}</strong>"
+        f"<div style='font-size:12.5px;color:{T['text_muted']};margin-top:3px;'>"
+        f"Every answer cites its source document and date. If your documents don't cover a question, Echo tells you clearly instead of guessing."
         f"</div></div>",
         unsafe_allow_html=True,
     )
@@ -890,20 +1085,20 @@ elif active_page == "Ask Echo":
     p1, p2, p3 = st.columns(3)
     preset_question: str | None = None
     with p1:
-        if st.button("How do real-time alerts work today?", width="stretch"):
-            preset_question = "How did Project Beacon's real-time notification transport evolve, and what should we use today?"
+        if st.button(sample_questions[0], width="stretch", key="ask_p1"):
+            preset_question = sample_questions[0]
     with p2:
-        if st.button("Can we deploy changes on Fridays?", width="stretch"):
-            preset_question = "What is NovaPay's production deployment policy for Fridays, and are there any conflicts?"
+        if st.button(sample_questions[1], width="stretch", key="ask_p2"):
+            preset_question = sample_questions[1]
     with p3:
-        if st.button("Test: Ask about unverified info", width="stretch"):
-            preset_question = "What is NovaPay's 2027 IPO stock ticker symbol and Q4 dividend payout?"
+        if st.button(sample_questions[2], width="stretch", key="ask_p3"):
+            preset_question = sample_questions[2]
 
-    if not st.session_state.chat_history:
+    if not st.session_state.chat_history and not st.session_state.pending_home_question:
         st.markdown(
-            "<div class='echo-empty-box' style='margin-top:14px;'>"
-            "<div style='font-size:16px;font-weight:700;color:#e2e8f0;margin-bottom:6px;'>Ask a question below or pick an example above</div>"
-            "Echo checks current policies, warns if an older rule was replaced or has a conflict, and links the exact source."
+            "<div class='echo-empty' style='margin-top:14px;'>"
+            "<div style='font-size:15.5px;font-weight:700;margin-bottom:6px;'>Type a question below or pick an example above</div>"
+            "Echo automatically highlights current rules, warns about replaced or conflicting policies, and attaches the exact sources."
             "</div>",
             unsafe_allow_html=True,
         )
@@ -918,15 +1113,17 @@ elif active_page == "Ask Echo":
                 st.markdown(entry["answer"])
                 sources = entry.get("sources") or []
                 if sources:
-                    with st.expander(f"Sources Checked ({len(sources)} document{'s' if len(sources) > 1 else ''})"):
+                    with st.expander(f"Sources Used ({len(sources)} document{'s' if len(sources) > 1 else ''})"):
                         for src in sources:
                             st.markdown(
-                                f"- **{src['title']}** ({src['date']}) · {src['project']} · *{_friendly_status_label(src['lifecycle_status'])}*\n"
+                                f"- **{src['title']}** ({src['date']}) · {src['project']} · *{_friendly_status(src['lifecycle_status'])}*\n"
                                 f"  {src['summary']}"
                             )
 
-    typed_question = st.chat_input(f"Ask anything about {st.session_state.ws_org_name}'s policies, decisions, or past incidents...")
-    active_question = preset_question or typed_question
+    typed_question = st.chat_input(f"Ask a question about {st.session_state.ws_org_name}'s documents...")
+    pending_q = st.session_state.pending_home_question
+    st.session_state.pending_home_question = None
+    active_question = pending_q or preset_question or typed_question
 
     if active_question:
         with st.chat_message("user"):
@@ -944,10 +1141,10 @@ elif active_page == "Ask Echo":
                 st.markdown(ans_payload["answer"])
                 sources = ans_payload.get("sources") or []
                 if sources:
-                    with st.expander(f"Sources Checked ({len(sources)} document{'s' if len(sources) > 1 else ''})"):
+                    with st.expander(f"Sources Used ({len(sources)} document{'s' if len(sources) > 1 else ''})"):
                         for src in sources:
                             st.markdown(
-                                f"- **{src['title']}** ({src['date']}) · {src['project']} · *{_friendly_status_label(src['lifecycle_status'])}*\n"
+                                f"- **{src['title']}** ({src['date']}) · {src['project']} · *{_friendly_status(src['lifecycle_status'])}*\n"
                                 f"  {src['summary']}"
                             )
         st.session_state.chat_history.append(ans_payload)
@@ -957,35 +1154,26 @@ elif active_page == "Ask Echo":
 # PAGE 3: ADD & CHECK DOCS
 # ===========================================================================
 elif active_page == "Add & Check Docs":
-    st.markdown(
-        "<div class='echo-surface' style='padding:12px 18px;font-size:13px;color:#cbd5e1;'>"
-        "<strong>3-Step Workflow:</strong> &nbsp;① Upload a file or paste notes &nbsp;→&nbsp; "
-        "② Echo checks for clashes with existing company rules &nbsp;→&nbsp; "
-        "③ Echo automatically matches helpful past lessons from other teams."
-        "</div>",
-        unsafe_allow_html=True,
-    )
-
     left_col, right_col = st.columns([5, 7], gap="large")
 
     with left_col:
-        st.markdown("#### Step 1: Add Document or Notes")
+        st.markdown("#### Step 1: Add a Document or Note")
         uploaded_file = st.file_uploader(
-            "Upload PDF, Markdown, Text, or CSV spreadsheet",
+            "Upload PDF, Word-exported text, Markdown, or CSV table",
             type=["pdf", "md", "txt", "csv"],
         )
 
-        st.caption("Or load a 1-click sample to see how Echo works:")
+        st.caption("Or try a 1-click sample document:")
         btn_c1, btn_c2 = st.columns(2)
         with btn_c1:
-            if st.button("Sample: Checkout Delay Note", width="stretch"):
+            if st.button("Sample: Incident Note", width="stretch"):
                 if echo_engine.LIVE_DEMO_PATH.exists():
                     st.session_state.ingest_text_draft = echo_engine.LIVE_DEMO_PATH.read_text(encoding="utf-8")
                     st.session_state.ingest_project_hint = "Project Atlas"
                     st.session_state.ingest_author_hint = "Devon Brooks"
                     st.rerun()
         with btn_c2:
-            if st.button("Sample: Conflicting Policy", width="stretch"):
+            if st.button("Sample: Conflicting Rule", width="stretch"):
                 st.session_state.ingest_text_draft = (
                     "# Proposal: Express Friday Auto-Deploy Override\n\n"
                     "- **Date:** 2026-03-05\n- **Project:** Project Atlas\n- **Author:** Devon Brooks\n\n"
@@ -997,17 +1185,17 @@ elif active_page == "Add & Check Docs":
                 st.rerun()
 
         st.session_state.ingest_text_draft = st.text_area(
-            "Or paste meeting notes, emails, or policy text",
+            "Or paste meeting notes, emails, or SOP text",
             value=st.session_state.ingest_text_draft,
-            height=195,
-            placeholder="Paste text here...",
+            height=190,
+            placeholder="Paste any decision, policy, meeting note, or incident summary...",
         )
 
-        with st.expander("Optional: Specify Team & Author", expanded=False):
+        with st.expander(f"Optional: Specify {unit_label} & Author", expanded=False):
             h_c1, h_c2 = st.columns(2)
             with h_c1:
                 st.session_state.ingest_project_hint = st.text_input(
-                    "Team / Project Name",
+                    unit_label,
                     value=st.session_state.ingest_project_hint,
                     placeholder="Auto-detected if blank",
                 )
@@ -1022,7 +1210,7 @@ elif active_page == "Add & Check Docs":
             if uploaded_file is None and not st.session_state.ingest_text_draft.strip():
                 st.warning("Please upload a file or paste text first.")
             else:
-                with st.spinner("Reading document, checking rules, and searching past lessons..."):
+                with st.spinner("Reading document and analyzing..."):
                     try:
                         f_bytes = uploaded_file.read() if uploaded_file is not None else None
                         f_name = uploaded_file.name if uploaded_file is not None else None
@@ -1034,22 +1222,23 @@ elif active_page == "Add & Check Docs":
                             author=st.session_state.ingest_author_hint.strip() or None,
                             role=None if role_filter == "All Roles" else role_filter,
                             workspace_config=workspace_config,
+                            enable_conflict_check=svc.get("conflict_alerts", True),
+                            enable_radar=svc.get("lesson_finder", True),
                         )
                         st.session_state.last_ingest = ingest_res
-                        st.success("Document analyzed and saved!")
+                        st.success("Document saved and analyzed!")
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Could not analyze document: {exc}")
 
     with right_col:
-        st.markdown("#### Step 2: Echo Analysis")
+        st.markdown("#### Step 2: Results")
         res = st.session_state.last_ingest
         if not res:
             st.markdown(
-                "<div class='echo-empty-box'>"
-                "<div style='font-size:16px;font-weight:700;color:#e2e8f0;margin-bottom:6px;'>No document analyzed yet</div>"
-                "Drop a file on the left or click <strong>Sample: Checkout Delay Note</strong>, then click "
-                "<strong>Analyze & Save Document</strong>."
+                "<div class='echo-empty'>"
+                "<div style='font-size:15.5px;font-weight:700;margin-bottom:6px;'>Ready to review your document</div>"
+                "Drop a file on the left or click a sample button, then press <strong>Analyze & Save Document</strong>."
                 "</div>",
                 unsafe_allow_html=True,
             )
@@ -1067,37 +1256,35 @@ elif active_page == "Add & Check Docs":
                 f"""
                 <div class="echo-banner {banner_cls}">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                        <strong style="font-size:15.5px;">{_esc(_friendly_status_label(status))}</strong>
+                        <strong style="font-size:15px;">{_esc(_friendly_status(status))}</strong>
                         <span class="echo-pill {'pill-high' if status == 'CONFLICT' else 'pill-medium' if status == 'SUPERSEDES' else 'pill-low'}">
                             Priority: {_esc(alert.get('severity', 'low'))}
                         </span>
                     </div>
-                    {f"<div style='font-size:12.5px;margin-top:6px;opacity:0.9;'>Related Document: <strong>{_esc(alert.get('target_title'))}</strong></div>" if alert.get('target_title') else ""}
+                    {f"<div style='font-size:12.5px;margin-top:6px;'>Related Document: <strong>{_esc(alert.get('target_title'))}</strong></div>" if alert.get('target_title') else ""}
                     <p style="margin-top:8px;font-size:13.5px;line-height:1.55;">{_esc(alert.get('explanation', ''))}</p>
-                    <div style="margin-top:10px;background:rgba(0,0,0,0.22);border-radius:10px;padding:10px 12px;font-size:12.5px;">
-                        <strong>Suggested Next Step:</strong> {_esc(alert.get('recommended_action', ''))}
-                    </div>
+                    <div style="margin-top:8px;font-size:12.5px;"><strong>Next Step:</strong> {_esc(alert.get('recommended_action', ''))}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
             fk_matches = (res.get("forgotten_knowledge") or {}).get("matches", [])
-            if fk_matches:
-                st.markdown("##### Helpful Past Lessons Found Automatically")
+            if svc.get("lesson_finder", True) and fk_matches:
+                st.markdown("##### Helpful Past Lessons Found")
                 for m in fk_matches:
                     pct = int(round((m.get("similarity_score") or 0.85) * 100))
                     st.markdown(
                         f"""
                         <div class="echo-radar-card">
                             <div style="display:flex;justify-content:space-between;align-items:center;">
-                                <span style="font-size:12px;color:#67e8f9;font-weight:600;">Learned from {_esc(m.get('target_project'))} · {_esc(m.get('target_date'))}</span>
-                                <span class="echo-pill pill-low">{pct}% Relevant</span>
+                                <span style="font-size:12px;font-weight:700;">From {_esc(m.get('target_project'))} · {_esc(m.get('target_date'))}</span>
+                                <span class="echo-pill pill-low">{pct}% Match</span>
                             </div>
-                            <div style="font-size:15.5px;font-weight:700;color:#fff;margin-top:6px;">{_esc(m.get('headline'))}</div>
-                            <p style="font-size:13px;color:#cbd5e1;margin-top:4px;line-height:1.5;">{_esc(m.get('why_it_matters'))}</p>
-                            <p style="font-size:12.5px;color:#6ee7b7;margin-top:8px;"><strong>Proven Fix:</strong> {_esc(m.get('recommended_action'))}</p>
-                            <div style="font-size:11.5px;color:#67e8f9;margin-top:4px;">Source: {_esc(m.get('target_title'))}</div>
+                            <div style="font-size:15px;font-weight:700;margin-top:6px;">{_esc(m.get('headline'))}</div>
+                            <p style="font-size:13px;margin-top:4px;line-height:1.5;">{_esc(m.get('why_it_matters'))}</p>
+                            <p style="font-size:12.5px;margin-top:8px;"><strong>Proven Fix:</strong> {_esc(m.get('recommended_action'))}</p>
+                            <div style="font-size:11.5px;opacity:0.85;margin-top:4px;">Source: {_esc(m.get('target_title'))}</div>
                         </div>
                         """,
                         unsafe_allow_html=True,
@@ -1107,50 +1294,62 @@ elif active_page == "Add & Check Docs":
             decisions_html = "".join(f"<li>{_esc(d)}</li>" for d in (ext.get("key_decisions") or []))
             st.markdown(
                 f"""
-                <div class="echo-surface">
-                    <div style="font-size:11px;text-transform:uppercase;color:#94a3b8;font-weight:700;letter-spacing:0.05em;">Plain-English Summary</div>
-                    <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-top:4px;">{_esc(ext.get('title'))}</div>
-                    <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Team: {_esc(ext.get('project'))} · Date: {_esc(ext.get('date'))} · Author: {_esc(ext.get('author'))}</div>
-                    <p style="font-size:13.5px;color:#cbd5e1;margin-top:10px;line-height:1.55;">{_esc(ext.get('summary', ''))}</p>
-                    {f"<div style='font-size:12px;font-weight:700;color:#e2e8f0;margin-top:10px;'>Key Takeaways</div><ul style='margin:4px 0 0 18px;font-size:13px;color:#cbd5e1;'>{decisions_html}</ul>" if decisions_html else ""}
+                <div class="echo-card">
+                    <div style="font-size:11px;text-transform:uppercase;color:{T['text_soft']};font-weight:700;">Plain-English Summary</div>
+                    <div style="font-size:16px;font-weight:700;color:{T['text_main']};margin-top:4px;">{_esc(ext.get('title'))}</div>
+                    <div style="font-size:12px;color:{T['text_soft']};margin-top:2px;">{_esc(unit_label)}: {_esc(ext.get('project'))} · Date: {_esc(ext.get('date'))} · Author: {_esc(ext.get('author'))}</div>
+                    <p style="font-size:13.5px;color:{T['text_muted']};margin-top:10px;line-height:1.55;">{_esc(ext.get('summary', ''))}</p>
+                    {f"<div style='font-size:12px;font-weight:700;color:{T['text_main']};margin-top:10px;'>Key Takeaways</div><ul style='margin:4px 0 0 18px;font-size:13px;color:{T['text_muted']};'>{decisions_html}</ul>" if decisions_html else ""}
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
-            with st.expander("Technical View (Extracted Data JSON)", expanded=False):
+            with st.expander("Technical Details (Extracted JSON)", expanded=False):
                 st.json(ext)
 
-    st.divider()
-    st.markdown("#### Active Rule Conflicts Requiring Attention")
-    _render_conflict_cards()
+    if svc.get("conflict_alerts", True):
+        st.divider()
+        st.markdown("#### Active Rule Conflicts")
+        _render_conflict_cards()
 
 
 # ===========================================================================
-# PAGE 4: RISK & LESSON FINDER
+# PAGE 4: LESSONS & RISK CHECK
 # ===========================================================================
-elif active_page == "Risk & Lesson Finder":
-    radar_mode = st.radio(
-        "Choose a tool:",
-        options=["Find Similar Past Solutions", "Check a Plan Before Approving"],
-        horizontal=True,
-    )
+elif active_page == "Lessons & Risk Check":
+    available_modes = []
+    if svc.get("lesson_finder", True):
+        available_modes.append("Find Similar Past Solutions")
+    if svc.get("risk_check", True):
+        available_modes.append("Check a Plan Before Approving")
 
-    if radar_mode == "Find Similar Past Solutions":
+    if st.session_state.radar_mode not in available_modes:
+        st.session_state.radar_mode = available_modes[0]
+
+    if len(available_modes) > 1:
+        st.session_state.radar_mode = st.radio(
+            "Choose a tool:",
+            options=available_modes,
+            index=available_modes.index(st.session_state.radar_mode),
+            horizontal=True,
+        )
+
+    if st.session_state.radar_mode == "Find Similar Past Solutions":
         st.markdown("#### Past Lesson Finder")
-        st.caption("Describe an issue your team is facing—or leave it blank to scan all teams for overlooked solutions.")
+        st.caption(f"Describe a current issue—or leave blank to scan across all {unit_label.lower()}s for reusable fixes.")
 
         rc1, rc2 = st.columns([3, 7])
         with rc1:
-            radar_proj = st.text_input("Your Team / Project", placeholder="e.g. Project Atlas")
+            radar_proj = st.text_input(f"Your {unit_label}", placeholder=f"e.g. {projects[0] if projects else 'Operations'}")
         with rc2:
             radar_ctx = st.text_input(
                 "Describe the problem or symptom",
-                placeholder="e.g. Checkout is slowing down during peak hours due to database connection limits",
+                placeholder="e.g. Slow response times during peak traffic, approval bottlenecks, or recurring failures",
             )
 
         if st.button("Find Past Solutions", type="primary"):
-            with st.spinner("Searching across company teams and past postmortems..."):
+            with st.spinner("Searching across company history..."):
                 st.session_state.radar_result = echo_engine.discover_forgotten_knowledge(
                     context=radar_ctx.strip() or None,
                     project=radar_proj.strip() or None,
@@ -1161,66 +1360,59 @@ elif active_page == "Risk & Lesson Finder":
         rr = st.session_state.radar_result
         if not rr:
             st.markdown(
-                "<div class='echo-empty-box'>"
-                "<div style='font-size:15px;font-weight:700;color:#e2e8f0;margin-bottom:4px;'>Avoid reinventing the wheel</div>"
-                "Click <strong>Find Past Solutions</strong> to surface solved incidents and reusable fixes from other teams."
+                "<div class='echo-empty'>"
+                "<div style='font-size:15px;font-weight:700;margin-bottom:4px;'>Rediscover solutions your company already proved</div>"
+                "Click <strong>Find Past Solutions</strong> to surface solved issues from other teams."
                 "</div>",
                 unsafe_allow_html=True,
             )
         else:
             if rr.get("scan_summary"):
                 st.info(rr["scan_summary"])
-            matches = rr.get("matches") or []
-            if not matches:
-                st.caption("No similar past lessons found for this topic.")
-            else:
-                for m in matches:
-                    pct = int(round((m.get("similarity_score") or 0.85) * 100))
-                    st.markdown(
-                        f"""
-                        <div class="echo-radar-card">
-                            <div style="display:flex;justify-content:space-between;align-items:center;">
-                                <span style="font-size:12px;color:#67e8f9;font-weight:600;">{_esc(m.get('source_project'))} ← Learned from {_esc(m.get('target_project'))} ({_esc(m.get('target_date'))})</span>
-                                <span class="echo-pill pill-low">{pct}% Match</span>
-                            </div>
-                            <div style="font-size:16px;font-weight:700;color:#fff;margin-top:6px;">{_esc(m.get('headline'))}</div>
-                            <p style="font-size:13.5px;color:#cbd5e1;margin-top:4px;line-height:1.5;">{_esc(m.get('why_it_matters'))}</p>
-                            <p style="font-size:13px;color:#6ee7b7;margin-top:8px;"><strong>Recommended Action:</strong> {_esc(m.get('recommended_action'))}</p>
-                            <div style="font-size:11.5px;color:#67e8f9;margin-top:4px;">Source: {_esc(m.get('target_title'))}</div>
+            for m in rr.get("matches") or []:
+                pct = int(round((m.get("similarity_score") or 0.85) * 100))
+                st.markdown(
+                    f"""
+                    <div class="echo-radar-card">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="font-size:12px;font-weight:700;">{_esc(m.get('source_project'))} ← Learned from {_esc(m.get('target_project'))} ({_esc(m.get('target_date'))})</span>
+                            <span class="echo-pill pill-low">{pct}% Match</span>
                         </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
+                        <div style="font-size:15.5px;font-weight:700;margin-top:6px;">{_esc(m.get('headline'))}</div>
+                        <p style="font-size:13.5px;margin-top:4px;line-height:1.5;">{_esc(m.get('why_it_matters'))}</p>
+                        <p style="font-size:13px;margin-top:8px;"><strong>Recommended Action:</strong> {_esc(m.get('recommended_action'))}</p>
+                        <div style="font-size:11.5px;opacity:0.85;margin-top:4px;">Source: {_esc(m.get('target_title'))}</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
     else:
         st.markdown("#### Check a Plan Before Approving")
-        st.caption(
-            "Paste a proposal, policy change, or plan BEFORE signing off. Echo checks if it clashes with company rules or repeats a past mistake."
-        )
+        st.caption("Paste a proposal, policy change, or plan BEFORE signing off. Echo checks for rule conflicts and past mistakes.")
 
         sc1, sc2 = st.columns([4, 6])
         with sc1:
-            sim_proj = st.text_input("Team / Department Proposing This", value="Project Atlas")
+            sim_proj = st.text_input(f"Proposing {unit_label}", value=projects[0] if projects else "Core Team")
         with sc2:
             st.write("")
             st.write("")
             if st.button("Load Example Risky Proposal"):
                 st.session_state.sim_draft = (
-                    "Proposal: To speed up checkout changes, Project Atlas will increase database "
-                    "max_connections directly to 2500 without a connection pooler, cache config with a flat "
-                    "300s TTL (no jitter), and allow automated Friday afternoon production releases without SRE approval."
+                    "Proposal: To move faster, we will bypass our standard dual sign-off approval process, "
+                    "skip load testing under peak volume, and push policy/system changes directly on Friday afternoons."
                 )
                 st.rerun()
 
         st.session_state.sim_draft = st.text_area(
             "Paste your proposal or plan to check",
             value=st.session_state.sim_draft,
-            height=175,
-            placeholder="Describe the change or policy you are considering approving...",
+            height=170,
+            placeholder="Describe the plan or rule change you are considering approving...",
         )
 
         if st.button("Run Pre-Approval Risk Check", type="primary"):
             if not st.session_state.sim_draft.strip():
-                st.warning("Please paste a proposal or click 'Load Example Risky Proposal' first.")
+                st.warning("Please paste a proposal first.")
             else:
                 with st.spinner("Checking against company rules and past incidents..."):
                     st.session_state.sim_result = echo_engine.simulate_pre_decision_risk(
@@ -1238,7 +1430,7 @@ elif active_page == "Risk & Lesson Finder":
                 f"""
                 <div class="echo-banner {'echo-conflict' if lvl == 'HIGH' else 'echo-supersedes' if lvl == 'MEDIUM' else 'echo-new'}">
                     <div style="display:flex;justify-content:space-between;align-items:center;">
-                        <strong style="font-size:15.5px;">Pre-Approval Check Complete ({sr.get('checked_memories', 0)} documents reviewed)</strong>
+                        <strong style="font-size:15px;">Pre-Approval Check Complete ({sr.get('checked_memories', 0)} documents reviewed)</strong>
                         <span class="echo-pill {pill_cls}">{lvl} RISK</span>
                     </div>
                     <p style="margin-top:8px;font-size:13.5px;line-height:1.55;">{_esc(sr.get('risk_summary', ''))}</p>
@@ -1267,7 +1459,7 @@ elif active_page == "Risk & Lesson Finder":
                     )
 
             if sr.get("approval_conditions"):
-                st.markdown("##### Recommended Checklist Before Approving")
+                st.markdown("##### Checklist Before Approving")
                 for cond in sr["approval_conditions"]:
                     st.markdown(f"- {cond}")
 
@@ -1278,20 +1470,20 @@ elif active_page == "Risk & Lesson Finder":
 elif active_page == "Team Briefs":
     st.markdown("#### Team & Executive Brief Generator")
     st.caption(
-        "Need to bring a new team member or executive up to speed? Generate a clean, cited briefing covering current rules, replaced decisions, open conflicts, and lessons learned."
+        f"Create a clean, ready-to-share briefing for any {unit_label.lower()} covering current rules, replaced decisions, open conflicts, and lessons learned."
     )
 
-    brief_options = ["All Teams (Company-Wide)", *projects]
+    brief_options = [f"All {unit_label}s (Company-Wide)", *projects]
     b_col1, b_col2 = st.columns([6, 4])
     with b_col1:
-        selected_brief_scope = st.selectbox("Choose a Team or Department", options=brief_options)
+        selected_brief_scope = st.selectbox(f"Choose {unit_label}", options=brief_options)
     with b_col2:
         st.write("")
         st.write("")
         gen_brief_btn = st.button("Create Executive Brief", type="primary", width="stretch")
 
     if gen_brief_btn:
-        scope_arg = "All Projects" if selected_brief_scope.startswith("All Teams") else selected_brief_scope
+        scope_arg = "All Projects" if selected_brief_scope.startswith("All ") else selected_brief_scope
         with st.spinner(f"Compiling summary brief for {selected_brief_scope}..."):
             st.session_state.onboarding_brief = echo_engine.generate_onboarding_brief(
                 scope_arg,
@@ -1302,9 +1494,9 @@ elif active_page == "Team Briefs":
     ob = st.session_state.onboarding_brief
     if not ob:
         st.markdown(
-            "<div class='echo-empty-box'>"
-            "<div style='font-size:16px;font-weight:700;color:#e2e8f0;margin-bottom:6px;'>1-Click Team Briefing</div>"
-            "Pick a team above and click <strong>Create Executive Brief</strong> to generate a ready-to-share Markdown summary."
+            "<div class='echo-empty'>"
+            "<div style='font-size:15.5px;font-weight:700;margin-bottom:6px;'>1-Click Onboarding & Leadership Summary</div>"
+            f"Pick a {unit_label.lower()} above and click <strong>Create Executive Brief</strong> to generate a downloadable summary."
             "</div>",
             unsafe_allow_html=True,
         )
@@ -1317,146 +1509,149 @@ elif active_page == "Team Briefs":
             mime="text/markdown",
             type="primary",
         )
-        st.markdown("<div class='echo-surface'>", unsafe_allow_html=True)
+        st.markdown("<div class='echo-card'>", unsafe_allow_html=True)
         st.markdown(ob["markdown"])
         st.markdown("</div>", unsafe_allow_html=True)
 
 
 # ===========================================================================
-# PAGE 6: KNOWLEDGE MAP & QUALITY
+# PAGE 6: COMPANY LIBRARY & MAP
 # ===========================================================================
-elif active_page == "Knowledge Map & Quality":
-    st.markdown("#### Visual Knowledge Map")
-    st.caption("See how company documents connect across teams—including replaced policies and active conflicts.")
+elif active_page == "Company Library & Map":
+    if svc.get("knowledge_map", True):
+        st.markdown("#### Visual Knowledge Map")
+        st.caption(f"See how documents connect across {unit_label.lower()}s, including replaced policies and active conflicts.")
 
-    st.markdown(
+        st.markdown(
+            f"""
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#10b981;display:inline-block;"></span> Current Policy / Decision</span>
+                <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#f59e0b;display:inline-block;"></span> Replaced / Outdated</span>
+                <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#ef4444;display:inline-block;"></span> Conflict Found</span>
+                <span class="echo-chip"><span style="width:9px;height:9px;border-radius:9999px;background:#6366f1;display:inline-block;"></span> Builds On</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        mermaid_code = _build_safe_mermaid_map(memories)
+        mermaid_json = json.dumps(mermaid_code)
+        mermaid_html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8" />
+          <style>
+            body {{
+              margin: 0;
+              padding: 14px;
+              background-color: {T['mermaid_bg']};
+              color: {T['text_main']};
+              font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+            }}
+            #mermaid-container {{
+              width: 100%;
+              min-height: 450px;
+              display: flex;
+              justify-content: center;
+              align-items: flex-start;
+              overflow-x: auto;
+            }}
+            #mermaid-container svg {{
+              max-width: 100%;
+              height: auto;
+            }}
+            #mermaid-error {{
+              color: #ef4444;
+              font-size: 12px;
+              white-space: pre-wrap;
+            }}
+          </style>
+        </head>
+        <body>
+          <div id="mermaid-container">Loading Visual Knowledge Map...</div>
+          <div id="mermaid-error"></div>
+          <script type="module">
+            import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+            const diagramSource = {mermaid_json};
+            mermaid.initialize({{
+              startOnLoad: false,
+              theme: '{T['mermaid_theme']}',
+              securityLevel: 'loose',
+              suppressErrorRendering: true,
+              flowchart: {{ useMaxWidth: true, htmlLabels: false, curve: 'linear' }}
+            }});
+
+            const container = document.getElementById('mermaid-container');
+            const errBox = document.getElementById('mermaid-error');
+            let rendered = false;
+            let rendering = false;
+
+            async function renderWhenVisible() {{
+              if (rendered || rendering) return;
+              const rect = container.getBoundingClientRect();
+              if (rect.width < 40) return;
+
+              rendering = true;
+              try {{
+                await mermaid.parse(diagramSource);
+                const graphId = 'echoMemoryGraph_' + Math.random().toString(36).slice(2, 9);
+                const {{ svg }} = await mermaid.render(graphId, diagramSource);
+                container.innerHTML = svg;
+                errBox.textContent = '';
+                rendered = true;
+                if (pollId) clearInterval(pollId);
+                resizeObs.disconnect();
+                interObs.disconnect();
+              }} catch (err) {{
+                container.textContent = '';
+                errBox.textContent = 'Map render error: ' + (err?.message || err);
+              }} finally {{
+                rendering = false;
+              }}
+            }}
+
+            const resizeObs = new ResizeObserver(() => renderWhenVisible());
+            resizeObs.observe(document.body);
+            resizeObs.observe(container);
+
+            const interObs = new IntersectionObserver(() => renderWhenVisible());
+            interObs.observe(container);
+
+            const pollId = setInterval(() => {{
+              if (rendered) {{
+                clearInterval(pollId);
+                return;
+              }}
+              renderWhenVisible();
+            }}, 200);
+
+            renderWhenVisible();
+          </script>
+        </body>
+        </html>
         """
-        <div class="echo-legend">
-            <span class="echo-legend-item"><span class="dot" style="background:#10b981;"></span> Current Policy / Decision</span>
-            <span class="echo-legend-item"><span class="dot" style="background:#f59e0b;"></span> Replaced / Outdated</span>
-            <span class="echo-legend-item"><span class="dot" style="background:#ef4444;"></span> Conflict Detected</span>
-            <span class="echo-legend-item"><span class="dot" style="background:#6366f1;"></span> Builds On</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+        components.html(mermaid_html, height=510, scrolling=True)
+        st.divider()
 
-    mermaid_code = _build_safe_mermaid_map(memories)
-    mermaid_json = json.dumps(mermaid_code)
-    mermaid_html = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="utf-8" />
-      <style>
-        body {{
-          margin: 0;
-          padding: 14px;
-          background-color: #0b1120;
-          color: #e2e8f0;
-          font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
-        }}
-        #mermaid-container {{
-          width: 100%;
-          min-height: 460px;
-          display: flex;
-          justify-content: center;
-          align-items: flex-start;
-          overflow-x: auto;
-        }}
-        #mermaid-container svg {{
-          max-width: 100%;
-          height: auto;
-        }}
-        #mermaid-error {{
-          color: #fda4af;
-          font-size: 12px;
-          white-space: pre-wrap;
-        }}
-      </style>
-    </head>
-    <body>
-      <div id="mermaid-container">Loading Visual Knowledge Map...</div>
-      <div id="mermaid-error"></div>
-      <script type="module">
-        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-        const diagramSource = {mermaid_json};
-        mermaid.initialize({{
-          startOnLoad: false,
-          theme: 'dark',
-          securityLevel: 'loose',
-          suppressErrorRendering: true,
-          flowchart: {{ useMaxWidth: true, htmlLabels: false, curve: 'linear' }}
-        }});
+    show_eval = svc.get("quality_benchmark", True)
+    if show_eval:
+        col_tl, col_ev = st.columns([6, 6], gap="large")
+    else:
+        col_tl = st.container()
+        col_ev = None
 
-        const container = document.getElementById('mermaid-container');
-        const errBox = document.getElementById('mermaid-error');
-        let rendered = false;
-        let rendering = false;
-
-        async function renderWhenVisible() {{
-          if (rendered || rendering) return;
-          const rect = container.getBoundingClientRect();
-          if (rect.width < 40) return;
-
-          rendering = true;
-          try {{
-            await mermaid.parse(diagramSource);
-            const graphId = 'echoMemoryGraph_' + Math.random().toString(36).slice(2, 9);
-            const {{ svg }} = await mermaid.render(graphId, diagramSource);
-            container.innerHTML = svg;
-            errBox.textContent = '';
-            rendered = true;
-            if (pollId) clearInterval(pollId);
-            resizeObs.disconnect();
-            interObs.disconnect();
-          }} catch (err) {{
-            container.textContent = '';
-            errBox.textContent = 'Map render error: ' + (err?.message || err);
-          }} finally {{
-            rendering = false;
-          }}
-        }}
-
-        const resizeObs = new ResizeObserver(() => renderWhenVisible());
-        resizeObs.observe(document.body);
-        resizeObs.observe(container);
-
-        const interObs = new IntersectionObserver(() => renderWhenVisible());
-        interObs.observe(container);
-
-        const pollId = setInterval(() => {{
-          if (rendered) {{
-            clearInterval(pollId);
-            return;
-          }}
-          renderWhenVisible();
-        }}, 200);
-
-        renderWhenVisible();
-      </script>
-    </body>
-    </html>
-    """
-    components.html(mermaid_html, height=520, scrolling=True)
-
-    with st.expander("Technical View (Diagram Source)", expanded=False):
-        st.code(mermaid_code, language="mermaid")
-
-    st.divider()
-
-    col_tl, col_ev = st.columns([6, 6], gap="large")
     with col_tl:
         st.markdown("#### Document Library")
         f_col1, f_col2 = st.columns(2)
         with f_col1:
-            search_q = st.text_input("Search documents", placeholder="Keyword, system, or author...")
+            search_q = st.text_input("Search documents", placeholder="Keyword, team, or author...")
         with f_col2:
             status_map = {
                 "All Documents": "ALL",
                 "Current & Active": "ACTIVE",
-                "Outdated (Replaced)": "SUPERSEDED",
-                "Conflict Detected": "CONFLICTING",
+                "Replaced by Newer": "SUPERSEDED",
+                "Conflict Found": "CONFLICTING",
             }
             status_choice = st.selectbox("Filter by Status", options=list(status_map.keys()))
         status_pick = status_map[status_choice]
@@ -1473,11 +1668,11 @@ elif active_page == "Knowledge Map & Quality":
             filtered_tl.append(m)
 
         if not filtered_tl:
-            st.caption("No documents match your search or status filter.")
+            st.caption("No documents match your search or filter.")
         for m in filtered_tl:
-            st_lbl = _friendly_status_label(m.get("lifecycle_status", "ACTIVE"))
+            st_lbl = _friendly_status(m.get("lifecycle_status", "ACTIVE"))
             with st.expander(f"{m['title']}  ·  {m['date']}  ({st_lbl})"):
-                st.caption(f"Team: **{m['project']}** · Author: **{m.get('author')}** · Type: **{m.get('doc_type')}**")
+                st.caption(f"{unit_label}: **{m['project']}** · Author: **{m.get('author')}** · Type: **{m.get('doc_type')}**")
                 st.write(m.get("summary", ""))
                 if m.get("key_decisions"):
                     st.markdown("**Key Takeaways:**")
@@ -1491,30 +1686,31 @@ elif active_page == "Knowledge Map & Quality":
                 if st.toggle("Show full original document", key=f"raw_{m['id']}"):
                     st.markdown((m.get("raw_text") or "")[:3000])
 
-    with col_ev:
-        st.markdown("#### Accuracy & Quality Benchmark")
-        st.caption("10 automated checks verifying source citations, conflict alerts, and refusal when info is missing.")
-        if st.button("Run Quality Check (10 Tests)", type="primary"):
-            with st.spinner("Running 10 automated accuracy tests..."):
-                eval_data = echo_engine.run_evaluation()
-                st.success(f"Quality Check Passed: {eval_data['passed']}/{eval_data['total']} ({eval_data['overall_score']}%)")
+    if col_ev is not None:
+        with col_ev:
+            st.markdown("#### Verification & Quality Check")
+            st.caption("10 automated checks confirming accurate citations, conflict alerts, and safe refusal when facts are missing.")
+            if st.button("Run Quality Check (10 Tests)", type="primary"):
+                with st.spinner("Running 10 accuracy checks..."):
+                    eval_data = echo_engine.run_evaluation()
+                    st.success(f"Quality Check Passed: {eval_data['passed']}/{eval_data['total']} ({eval_data['overall_score']}%)")
 
-        if eval_data:
-            ec1, ec2, ec3 = st.columns(3)
-            ec1.metric("Overall Accuracy", f"{eval_data.get('overall_score')}%")
-            ec2.metric("Pass Rate", f"{eval_data.get('pass_rate')}%")
-            ec3.metric("Tests Passed", f"{eval_data.get('passed')} / {eval_data.get('total')}")
+            if eval_data:
+                ec1, ec2, ec3 = st.columns(3)
+                ec1.metric("Overall Accuracy", f"{eval_data.get('overall_score')}%")
+                ec2.metric("Pass Rate", f"{eval_data.get('pass_rate')}%")
+                ec3.metric("Tests Passed", f"{eval_data.get('passed')} / {eval_data.get('total')}")
 
-            rows = [
-                {
-                    "Test": c["name"],
-                    "Area": c["category"],
-                    "Status": "PASS" if c["passed"] else "FAIL",
-                    "Score": f"{c['score']}%",
-                    "Summary": c["details"],
-                }
-                for c in eval_data.get("cases", [])
-            ]
-            st.dataframe(rows, width="stretch", hide_index=True)
-        else:
-            st.info("Click **Run Quality Check (10 Tests)** to generate accuracy metrics.")
+                rows = [
+                    {
+                        "Test": c["name"],
+                        "Area": c["category"],
+                        "Status": "PASS" if c["passed"] else "FAIL",
+                        "Score": f"{c['score']}%",
+                        "Summary": c["details"],
+                    }
+                    for c in eval_data.get("cases", [])
+                ]
+                st.dataframe(rows, width="stretch", hide_index=True)
+            else:
+                st.info("Click **Run Quality Check (10 Tests)** to generate accuracy metrics.")

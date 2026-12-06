@@ -32,6 +32,7 @@ load_dotenv(BASE_DIR / ".env")
 MEMORY_STORE_PATH = BASE_DIR / "memory_store.json"
 SEED_STORE_PATH = BASE_DIR / "seed_memory_store.json"
 EVAL_RESULTS_PATH = BASE_DIR / "eval_results.json"
+WORKSPACE_SETTINGS_PATH = BASE_DIR / "workspace_settings.json"
 LIVE_DEMO_PATH = BASE_DIR / "sample-data" / "live-demo-upload" / "12-atlas-checkout-latency-incident-note.md"
 
 FAST_MODEL = "deepseek-v4-flash"
@@ -51,7 +52,12 @@ AVAILABLE_ROLES = [
     "Compliance",
     "Legal",
     "Finance",
+    "Risk",
     "Research",
+    "Supply Chain",
+    "Store Operations",
+    "Safety",
+    "HR",
 ]
 
 ALL_KNOWLEDGE_CATEGORIES = [
@@ -65,9 +71,22 @@ ALL_KNOWLEDGE_CATEGORIES = [
 
 ANSWER_TONES = ["Strict Audit", "Executive Summary"]
 
+DEFAULT_ENABLED_SERVICES: dict[str, bool] = {
+    "ask_echo": True,
+    "doc_checker": True,
+    "conflict_alerts": True,
+    "lesson_finder": True,
+    "risk_check": True,
+    "team_briefs": True,
+    "knowledge_map": True,
+    "quality_benchmark": True,
+}
+
 INDUSTRY_PRESETS: dict[str, dict[str, Any]] = {
     "Software & Fintech": {
         "default_org": "NovaPay",
+        "unit_label": "Project / Team",
+        "tagline": "Keep engineering, security, and product teams aligned on active policies and proven fixes.",
         "categories": [
             "Decisions",
             "Root Causes & Fixes",
@@ -76,9 +95,16 @@ INDUSTRY_PRESETS: dict[str, dict[str, Any]] = {
         ],
         "roles": ["All Roles", "Engineering", "Architecture", "DevOps", "Security", "Product", "Leadership"],
         "tone": "Strict Audit",
+        "sample_questions": [
+            "How do real-time merchant alerts work today, and what older methods were replaced?",
+            "What is our Friday deployment rule, and are there any team conflicts?",
+            "What happens if I ask about information that isn't in our company documents?",
+        ],
     },
     "Healthcare & Clinical": {
         "default_org": "Meridian Health",
+        "unit_label": "Department / Ward",
+        "tagline": "Prevent clinical protocol conflicts and surface patient-safety lessons across care units.",
         "categories": [
             "Decisions",
             "Root Causes & Fixes",
@@ -88,9 +114,16 @@ INDUSTRY_PRESETS: dict[str, dict[str, Any]] = {
         ],
         "roles": ["All Roles", "Clinical", "Compliance", "Security", "Operations", "Leadership"],
         "tone": "Strict Audit",
+        "sample_questions": [
+            "What are the current approval rules for high-risk clinical procedures?",
+            "Have any past safety incidents changed our alert or escalation protocols?",
+            "Are there any conflicting department proposals against core compliance rules?",
+        ],
     },
     "Manufacturing & Supply Chain": {
         "default_org": "Apex Dynamics Mfg",
+        "unit_label": "Plant / Production Line",
+        "tagline": "Standardize shop-floor SOPs, prevent equipment downtime, and flag safety rule conflicts.",
         "categories": [
             "Decisions",
             "Root Causes & Fixes",
@@ -98,22 +131,72 @@ INDUSTRY_PRESETS: dict[str, dict[str, Any]] = {
             "Budget & Vendor Approvals",
             "Safety / Risk Alerts",
         ],
-        "roles": ["All Roles", "Operations", "Engineering", "Safety", "Finance", "Leadership"],
+        "roles": ["All Roles", "Operations", "Engineering", "Safety", "Supply Chain", "Finance", "Leadership"],
         "tone": "Executive Summary",
+        "sample_questions": [
+            "What is our mandatory sign-off rule for production line changes?",
+            "What past root causes and fixes exist for equipment or supply delays?",
+            "Do any new vendor or line proposals conflict with plant safety policies?",
+        ],
     },
     "Legal & Compliance": {
         "default_org": "Vanguard Legal Group",
+        "unit_label": "Practice / Matter",
+        "tagline": "Track active regulatory standards, superseded guidance, and conflicting contract clauses.",
         "categories": [
             "Decisions",
             "Policies & Compliance",
             "Budget & Vendor Approvals",
             "Safety / Risk Alerts",
         ],
-        "roles": ["All Roles", "Legal", "Compliance", "Security", "Finance", "Leadership"],
+        "roles": ["All Roles", "Legal", "Compliance", "Security", "Finance", "Risk", "Leadership"],
         "tone": "Strict Audit",
+        "sample_questions": [
+            "Which compliance policies are currently active and mandatory across the firm?",
+            "Have any recent practice proposals conflicted with our governance standards?",
+            "What vendor or data-handling rules must be satisfied before approval?",
+        ],
+    },
+    "Retail & Operations": {
+        "default_org": "Northstar Retail Group",
+        "unit_label": "Region / Store Ops",
+        "tagline": "Align store playbooks, vendor approvals, and peak-season lessons across every region.",
+        "categories": [
+            "Decisions",
+            "SOPs & Protocols",
+            "Budget & Vendor Approvals",
+            "Root Causes & Fixes",
+        ],
+        "roles": ["All Roles", "Store Operations", "Supply Chain", "Operations", "Finance", "HR", "Leadership"],
+        "tone": "Executive Summary",
+        "sample_questions": [
+            "What are the active store opening or refund approval policies?",
+            "What lessons did other regions document from peak holiday traffic issues?",
+            "Are any new regional promos conflicting with corporate pricing rules?",
+        ],
+    },
+    "Finance & Banking": {
+        "default_org": "Crestline Financial",
+        "unit_label": "Division / Desk",
+        "tagline": "Protect risk controls, audit trails, and policy compliance across financial operations.",
+        "categories": [
+            "Decisions",
+            "Policies & Compliance",
+            "Budget & Vendor Approvals",
+            "Safety / Risk Alerts",
+        ],
+        "roles": ["All Roles", "Finance", "Risk", "Compliance", "Security", "Operations", "Leadership"],
+        "tone": "Strict Audit",
+        "sample_questions": [
+            "What dual-approval thresholds and freeze policies are currently enforced?",
+            "Are there any new desk workflows that conflict with compliance rules?",
+            "What past operational incidents led to our current control requirements?",
+        ],
     },
     "Education & Research": {
         "default_org": "Northstar Institute",
+        "unit_label": "Lab / Department",
+        "tagline": "Preserve institutional research protocols, grant compliance rules, and lab safety lessons.",
         "categories": [
             "Decisions",
             "Root Causes & Fixes",
@@ -122,12 +205,24 @@ INDUSTRY_PRESETS: dict[str, dict[str, Any]] = {
         ],
         "roles": ["All Roles", "Research", "Engineering", "Compliance", "Product", "Leadership"],
         "tone": "Executive Summary",
+        "sample_questions": [
+            "Which lab or research protocols are currently active across departments?",
+            "What previous experiment or data issues were solved by other teams?",
+            "Are there any conflicting guidelines between labs and central administration?",
+        ],
     },
     "Custom": {
-        "default_org": "Acme Organization",
+        "default_org": "Your Organization",
+        "unit_label": "Team / Department",
+        "tagline": "A customized organizational memory workspace tailored to your company's rules and workflows.",
         "categories": list(ALL_KNOWLEDGE_CATEGORIES),
         "roles": list(AVAILABLE_ROLES),
-        "tone": "Strict Audit",
+        "tone": "Executive Summary",
+        "sample_questions": [
+            "What are our current active company policies and key decisions?",
+            "Are there any conflicting proposals or outdated rules we should review?",
+            "What past lessons or fixes have our teams documented?",
+        ],
     },
 }
 
@@ -135,10 +230,65 @@ DEFAULT_WORKSPACE_CONFIG: dict[str, Any] = {
     "industry": "Software & Fintech",
     "org_name": "NovaPay",
     "categories": list(INDUSTRY_PRESETS["Software & Fintech"]["categories"]),
+    "custom_topics": [],
     "tone": "Strict Audit",
 }
 
 _STORE_LOCK = threading.Lock()
+
+
+def load_workspace_settings() -> dict[str, Any] | None:
+    """Load persisted UI/workspace customization settings if present."""
+    if WORKSPACE_SETTINGS_PATH.exists():
+        try:
+            data = json.loads(WORKSPACE_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except (OSError, json.JSONDecodeError):
+            return None
+    return None
+
+
+def save_workspace_settings(settings: dict[str, Any]) -> None:
+    """Persist UI/workspace customization settings cleanly to disk."""
+    WORKSPACE_SETTINGS_PATH.write_text(
+        json.dumps(settings, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
+def suggest_sample_questions(
+    memories: list[dict[str, Any]],
+    industry: str,
+) -> list[str]:
+    """Return 3 plain-English example questions tailored to the active workspace documents."""
+    preset = INDUSTRY_PRESETS.get(industry, INDUSTRY_PRESETS["Custom"])
+    if not memories:
+        return list(preset["sample_questions"])
+
+    # If the store contains the NovaPay baseline, use the curated NovaPay questions
+    ids = {m.get("id") for m in memories}
+    if "mem-03" in ids or "mem-04" in ids:
+        return [
+            "How do real-time merchant alerts work today, and what older methods were replaced?",
+            "What is our Friday deployment rule, and are there any team conflicts?",
+            "What is NovaPay's 2027 IPO stock ticker symbol and Q4 dividend payout?",
+        ]
+
+    # Otherwise dynamically build 3 questions grounded in the custom industry's documents
+    projects = sorted({m.get("project") for m in memories if m.get("project")})
+    conflicting = [m for m in memories if m.get("lifecycle_status") == "CONFLICTING"]
+    first_title = memories[0].get("title") or "our latest document"
+    questions = [
+        f"Summarize the key rules and decisions in {first_title}.",
+        (
+            f"Why does {conflicting[0].get('title')} conflict with existing policy, and what should we do?"
+            if conflicting
+            else f"What active policies and lessons apply across {', '.join(projects[:2]) or 'our teams'}?"
+        ),
+        "What is our CEO's unreleased 2029 private stock valuation?",
+    ]
+    return questions
 
 
 def _resolve_workspace_config(
@@ -159,6 +309,8 @@ def _resolve_workspace_config(
             cfg["org_name"] = str(workspace_config["org_name"]).strip()
         if workspace_config.get("categories"):
             cfg["categories"] = [str(c) for c in workspace_config["categories"] if c]
+        if workspace_config.get("custom_topics"):
+            cfg["custom_topics"] = [str(t).strip() for t in workspace_config["custom_topics"] if str(t).strip()]
         if workspace_config.get("tone") in ANSWER_TONES:
             cfg["tone"] = str(workspace_config["tone"])
     return cfg
@@ -474,7 +626,7 @@ def extract_structured_entities(
 ) -> dict[str, Any]:
     """Use deepseek-v4-flash to extract structured organizational memory JSON."""
     cfg = _resolve_workspace_config(workspace_config)
-    categories_list = cfg["categories"] or ALL_KNOWLEDGE_CATEGORIES
+    categories_list = list(cfg["categories"] or ALL_KNOWLEDGE_CATEGORIES) + list(cfg.get("custom_topics") or [])
     categories_str = ", ".join(categories_list)
 
     system_prompt = (
@@ -860,8 +1012,10 @@ def ingest_document(
     author: str | None = None,
     role: str | None = None,
     workspace_config: dict[str, Any] | None = None,
+    enable_conflict_check: bool = True,
+    enable_radar: bool = True,
 ) -> dict[str, Any]:
-    """Ingest a document end-to-end: extract text & entities, check conflicts, save, run radar."""
+    """Ingest a document end-to-end: extract text & entities, optionally check conflicts & radar, save."""
     store = load_store()
     cfg = _resolve_workspace_config(workspace_config, store)
 
@@ -885,11 +1039,22 @@ def ingest_document(
         **extracted,
         "raw_text": text,
     }
-    relationship = detect_conflict_or_supersedes(
-        candidate,
-        existing_memories,
-        workspace_config=cfg,
-    )
+    if enable_conflict_check:
+        relationship = detect_conflict_or_supersedes(
+            candidate,
+            existing_memories,
+            workspace_config=cfg,
+        )
+    else:
+        relationship = {
+            "status": "NEW",
+            "target_id": None,
+            "target_title": None,
+            "target_date": None,
+            "explanation": "Conflict checking is currently turned off in Workspace Settings.",
+            "severity": "none",
+            "recommended_action": "Saved directly to your company library.",
+        }
 
     new_id = f"mem-{uuid.uuid4().hex[:8]}"
     status = relationship["status"]
@@ -898,12 +1063,12 @@ def ingest_document(
     lifecycle_status = "ACTIVE"
     conflicts_with: list[dict[str, Any]] = []
 
-    if status == "SUPERSEDES" and target_id:
+    if enable_conflict_check and status == "SUPERSEDES" and target_id:
         for mem in existing_memories:
             if mem.get("id") == target_id:
                 mem["lifecycle_status"] = "SUPERSEDED"
                 mem["superseded_by"] = new_id
-    elif status == "CONFLICT" and target_id:
+    elif enable_conflict_check and status == "CONFLICT" and target_id:
         lifecycle_status = "CONFLICTING"
         target_mem = next((m for m in existing_memories if m.get("id") == target_id), None)
         if target_mem:
@@ -948,13 +1113,15 @@ def ingest_document(
         "ingested_at": _utc_now_iso(),
     }
 
-    # Run proactive forgotten knowledge matching against prior memories
-    radar_result = discover_forgotten_knowledge(
-        context=f"Title: {extracted['title']}\nProject: {extracted['project']}\nSummary: {extracted['summary']}\n{text[:3500]}",
-        project=extracted["project"],
-        memories=existing_memories,
-        workspace_config=cfg,
-    )
+    if enable_radar and existing_memories:
+        radar_result = discover_forgotten_knowledge(
+            context=f"Title: {extracted['title']}\nProject: {extracted['project']}\nSummary: {extracted['summary']}\n{text[:3500]}",
+            project=extracted["project"],
+            memories=existing_memories,
+            workspace_config=cfg,
+        )
+    else:
+        radar_result = {"scan_summary": "", "matches": [], "scanned_count": 0}
 
     existing_memories.append(new_memory)
     store["memories"] = existing_memories
