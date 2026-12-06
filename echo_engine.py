@@ -1139,42 +1139,241 @@ def ingest_document(
 
 
 # ---------------------------------------------------------------------------
-# Workflow 3: Strictly Grounded RAG Q&A (deepseek-v4-flash)
+# Workflow 3: Strictly Grounded RAG Q&A & Hybrid Concept Search
 # ---------------------------------------------------------------------------
 
+_STOPWORDS = {
+    "a", "an", "the", "and", "or", "but", "in", "on", "at", "to", "for",
+    "of", "with", "by", "from", "is", "are", "was", "were", "be", "been",
+    "being", "what", "when", "where", "who", "whom", "which", "why", "how",
+    "do", "does", "did", "can", "could", "should", "would", "will", "about",
+    "this", "that", "these", "those", "there", "their", "our", "your", "any",
+    "all", "if", "it", "its", "as", "not", "no", "into", "tell", "me", "find",
+    "show", "give", "get", "related", "something", "document", "documents",
+}
+
+
+def _normalize_token(tok: str) -> str:
+    """Lightweight suffix normalization so stems like deploy/deployments match."""
+    t = tok.lower().strip()
+    if len(t) <= 4:
+        return t
+    if t.endswith("ies") and len(t) > 5:
+        return t[:-3] + "y"
+    for suffix in ("ation", "ment", "ness", "able", "ible", "ing", "ers", "ies", "ed", "es", "er", "ly", "s"):
+        if t.endswith(suffix) and len(t) - len(suffix) >= 3:
+            return t[: -len(suffix)]
+    return t
+
+
+def _tokenize_meaningful(text: str) -> tuple[set[str], set[str]]:
+    raw_tokens = {
+        t for t in re.findall(r"[a-z0-9]{2,}", (text or "").lower())
+        if t not in _STOPWORDS
+    }
+    stems = {_normalize_token(t) for t in raw_tokens}
+    return raw_tokens, stems
+
+
 def _score_memory_relevance(question: str, mem: dict[str, Any]) -> float:
-    """Lightweight lexical + entity relevance score for ordering candidate memories."""
-    tokens = set(re.findall(r"[a-z0-9]{2,}", question.lower()))
-    if not tokens:
+    """Weighted multi-field + stem relevance score for candidate ranking."""
+    q_raw, q_stems = _tokenize_meaningful(question)
+    if not q_raw:
         return 0.0
 
-    haystack_parts = [
-        mem.get("title") or "",
-        mem.get("project") or "",
-        mem.get("doc_type") or "",
-        mem.get("summary") or "",
-        " ".join(mem.get("key_decisions") or []),
-        " ".join(mem.get("lessons_learned") or []),
-        " ".join(mem.get("tags") or []),
-        mem.get("raw_text") or "",
-    ]
-    haystack = " ".join(haystack_parts).lower()
-    haystack_tokens = set(re.findall(r"[a-z0-9]{2,}", haystack))
-    overlap = len(tokens & haystack_tokens)
+    q_lower = (question or "").strip().lower()
 
-    title_tokens = set(re.findall(r"[a-z0-9]{2,}", (mem.get("title") or "").lower()))
-    title_bonus = 2.0 * len(tokens & title_tokens)
+    title_str = mem.get("title") or ""
+    project_str = f"{mem.get('project') or ''} {mem.get('author') or ''} {mem.get('doc_type') or ''}"
+    summary_str = mem.get("summary") or ""
+    decisions_str = " ".join(mem.get("key_decisions") or []) + " " + " ".join(mem.get("lessons_learned") or [])
+    highlights_str = " ".join(
+        " ".join(v) for v in (mem.get("category_highlights") or {}).values() if isinstance(v, list)
+    )
+    entities = mem.get("entities") or {}
+    entity_str = " ".join(
+        " ".join(entities.get(k) or [])
+        for k in ("projects", "systems", "technologies", "policies", "people")
+    )
+    tags_str = " ".join(mem.get("tags") or [])
+    raw_str = mem.get("raw_text") or ""
 
-    tag_tokens = {t.lower() for t in (mem.get("tags") or [])}
-    tag_bonus = 1.5 * len(tokens & tag_tokens)
+    def _field_hits(field_text: str) -> float:
+        f_raw, f_stems = _tokenize_meaningful(field_text)
+        exact = len(q_raw & f_raw)
+        stem_only = len((q_stems & f_stems)) - exact
+        return float(exact) + 0.75 * max(0, stem_only)
 
-    return float(overlap) + title_bonus + tag_bonus
+    score = (
+        3.5 * _field_hits(title_str)
+        + 2.5 * _field_hits(f"{tags_str} {entity_str}")
+        + 1.8 * _field_hits(f"{project_str} {summary_str}")
+        + 1.5 * _field_hits(f"{decisions_str} {highlights_str}")
+        + 1.0 * _field_hits(raw_str)
+    )
+
+    if len(q_lower) >= 4:
+        full_blob = f"{title_str} {summary_str} {decisions_str} {raw_str}".lower()
+        if q_lower in full_blob:
+            score += 6.0
+
+    return round(score, 2)
+
+
+def search_memories(
+    query: str = "",
+    *,
+    role: str | None = None,
+    project: str | None = None,
+    status: str | None = None,
+    doc_type: str | None = None,
+    smart_expand: bool = True,
+    workspace_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Search organizational memory by both weighted keywords and AI-powered related concepts."""
+    store = load_store()
+    cfg = _resolve_workspace_config(workspace_config, store)
+    scoped = _filter_memories_by_role(store.get("memories", []), role)
+
+    filtered: list[dict[str, Any]] = []
+    for m in scoped:
+        if project and project not in {"All", "All Teams", "All Projects"}:
+            if (m.get("project") or "").strip().lower() != project.strip().lower():
+                continue
+        if status and status != "ALL":
+            if (m.get("lifecycle_status") or "").upper() != status.upper():
+                continue
+        if doc_type and doc_type not in {"All", "All Types"}:
+            if (m.get("doc_type") or "").strip().lower() != doc_type.strip().lower():
+                continue
+        filtered.append(m)
+
+    clean_q = (query or "").strip()
+    if not clean_q:
+        ordered = sorted(filtered, key=lambda x: (x.get("date") or "", x.get("ingested_at") or ""), reverse=True)
+        return {
+            "query": "",
+            "mode": "browse",
+            "results": [
+                {
+                    "memory": m,
+                    "score": 1.0,
+                    "match_type": "Library Browse",
+                    "match_reason": "Showing all documents matching your active filters.",
+                }
+                for m in ordered
+            ],
+            "total_searched": len(filtered),
+        }
+
+    local_scores = {m["id"]: _score_memory_relevance(clean_q, m) for m in filtered}
+    ai_matches: dict[str, dict[str, Any]] = {}
+
+    if smart_expand and filtered and is_api_configured():
+        try:
+            catalog = [
+                {
+                    "id": m.get("id"),
+                    "title": m.get("title"),
+                    "date": m.get("date"),
+                    "project": m.get("project"),
+                    "doc_type": m.get("doc_type"),
+                    "summary": m.get("summary"),
+                    "key_decisions": m.get("key_decisions", []),
+                    "lessons_learned": m.get("lessons_learned", []),
+                    "tags": m.get("tags", []),
+                }
+                for m in filtered
+            ]
+            system_prompt = (
+                f"You are an intelligent semantic document search engine for {cfg['org_name']} ({cfg['industry']}). "
+                "Given a user search query, find ALL documents that match either directly OR conceptually "
+                "(synonyms, root causes, related incidents, policies, or topics discussed inside the document). "
+                "Return ONLY valid JSON."
+            )
+            user_prompt = f"""User Search Query: "{clean_q}"
+
+DOCUMENT CATALOG:
+{json.dumps(catalog, indent=2)}
+
+Return ONLY valid JSON:
+{{
+  "matches": [
+    {{
+      "id": "exact document id from catalog",
+      "relevance": 0.92,
+      "match_reason": "1 concise sentence explaining why this document is relevant to the search query"
+    }}
+  ]
+}}
+"""
+            parsed = _call_json_llm(
+                FAST_MODEL,
+                system_prompt,
+                user_prompt,
+                temperature=0.0,
+                max_completion_tokens=2048,
+                reasoning_effort="none",
+            )
+            for item in parsed.get("matches") or []:
+                mid = str(item.get("id") or "")
+                if mid:
+                    try:
+                        rel = max(0.0, min(1.0, float(item.get("relevance", 0.7))))
+                    except (TypeError, ValueError):
+                        rel = 0.7
+                    if rel >= 0.35:
+                        ai_matches[mid] = {
+                            "relevance": rel,
+                            "match_reason": str(item.get("match_reason") or "").strip(),
+                        }
+        except Exception:
+            ai_matches = {}
+
+    results: list[dict[str, Any]] = []
+    for m in filtered:
+        mid = m["id"]
+        l_score = local_scores.get(mid, 0.0)
+        ai_info = ai_matches.get(mid)
+
+        if l_score <= 0 and not ai_info:
+            continue
+
+        ai_score = (ai_info["relevance"] * 20.0) if ai_info else 0.0
+        combined = round(l_score + ai_score, 2)
+        if l_score > 0 and ai_info:
+            m_type = "Keyword + Related Concept"
+            reason = ai_info["match_reason"] or "Matches your search keywords and related topics."
+        elif ai_info:
+            m_type = "Related Concept Match"
+            reason = ai_info["match_reason"] or "Conceptually related to your search query."
+        else:
+            m_type = "Keyword Match"
+            reason = "Contains matching keywords in title, summary, or document content."
+
+        results.append(
+            {
+                "memory": m,
+                "score": combined,
+                "match_type": m_type,
+                "match_reason": reason,
+            }
+        )
+
+    results.sort(key=lambda r: (r["score"], r["memory"].get("date") or ""), reverse=True)
+    return {
+        "query": clean_q,
+        "mode": "smart" if smart_expand else "keyword",
+        "results": results,
+        "total_searched": len(filtered),
+    }
 
 
 def ask_echo(
     question: str,
     role: str | None = None,
     workspace_config: dict[str, Any] | None = None,
+    history: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Answer strictly from verified organizational memory with [Doc Title | Date] citations."""
     clean_question = (question or "").strip()
@@ -1201,13 +1400,22 @@ def ask_echo(
             "role_filter": role or "All Roles",
         }
 
+    # Include previous turn context in retrieval query so follow-up questions retrieve relevant docs
+    retrieval_query = clean_question
+    if history:
+        recent_ctx = " ".join(
+            f"{h.get('question', '')}" for h in history[-2:] if h.get("question")
+        ).strip()
+        if recent_ctx and len(clean_question.split()) <= 10:
+            retrieval_query = f"{clean_question} {recent_ctx}"
+
     scored = sorted(
-        ((_score_memory_relevance(clean_question, m), m) for m in scoped),
+        ((_score_memory_relevance(retrieval_query, m), m) for m in scoped),
         key=lambda pair: pair[0],
         reverse=True,
     )
-    # Include top 8 scored docs (plus any active conflicting/superseded counterparts if referenced)
-    top_memories = [m for _, m in scored[:8]]
+    # Include top 12 scored docs (plus any linked superseded/conflicting counterparts)
+    top_memories = [m for _, m in scored[:12]]
     included_ids = {m["id"] for m in top_memories}
     for m in list(top_memories):
         sup_id = m.get("superseded_by")
@@ -1260,9 +1468,21 @@ def ask_echo(
         "6. Whenever a memory has active Conflicts With entries or Lifecycle Status = CONFLICTING, explicitly warn the user about the conflict."
     )
 
+    history_block = ""
+    if history:
+        turns = []
+        for h in history[-3:]:
+            q_h = (h.get("question") or "").strip()
+            a_h = (h.get("answer") or "").strip()[:450]
+            if q_h and a_h:
+                turns.append(f"User: {q_h}\nAssistant: {a_h}")
+        if turns:
+            history_block = "RECENT CONVERSATION CONTEXT:\n" + "\n---\n".join(turns) + "\n\n"
+
     user_prompt = (
         f"Role Context: {role or 'All Roles'}\n"
-        f"Question: {clean_question}\n\n"
+        f"{history_block}"
+        f"Current Question: {clean_question}\n\n"
         f"VERIFIED ORGANIZATIONAL MEMORIES:\n\n"
         + "\n".join(context_blocks)
     )
@@ -1273,7 +1493,7 @@ def ask_echo(
         user_prompt,
         temperature=0.0,
         max_completion_tokens=4096,
-        reasoning_effort="low",
+        reasoning_effort="none",
     )
 
     normalized_answer = answer.strip()

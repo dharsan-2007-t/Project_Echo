@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 from typing import Any
 
 import streamlit as st
 import streamlit.components.v1 as components
+
+# Sync Streamlit Cloud secrets (if configured) before loading echo_engine
+try:
+    if "ADAPTION_API_KEY" in st.secrets and not os.getenv("ADAPTION_API_KEY"):
+        os.environ["ADAPTION_API_KEY"] = str(st.secrets["ADAPTION_API_KEY"])
+except Exception:
+    pass
 
 import echo_engine
 
@@ -235,6 +243,12 @@ def _init_session_state() -> None:
         st.session_state.sim_draft = ""
     if "onboarding_brief" not in st.session_state:
         st.session_state.onboarding_brief = None
+    if "lib_selected_id" not in st.session_state:
+        st.session_state.lib_selected_id = None
+    if "lib_search_cache_key" not in st.session_state:
+        st.session_state.lib_search_cache_key = None
+    if "lib_search_cache_val" not in st.session_state:
+        st.session_state.lib_search_cache_val = None
 
 
 _init_session_state()
@@ -287,7 +301,9 @@ def _available_pages(svc: dict[str, bool]) -> list[str]:
         pages.append("Lessons & Risk Check")
     if svc.get("team_briefs", True):
         pages.append("Team Briefs")
-    pages.append("Company Library & Map")
+    pages.append("Document Library")
+    if svc.get("knowledge_map", True) or svc.get("quality_benchmark", True):
+        pages.append("Knowledge Map & Quality")
     return pages
 
 
@@ -1045,9 +1061,12 @@ if active_page == "Home":
         launcher_cards.append(
             ("Team Onboarding Briefs", f"Generate a downloadable executive summary for any {unit_label.lower()}.", "Team Briefs", "Create Brief →", None)
         )
+    launcher_cards.append(
+        ("Document Library", "Search all company documents by keyword or related concepts and read full records.", "Document Library", "Browse & Search →", None)
+    )
     if svc.get("knowledge_map", True) or svc.get("quality_benchmark", True):
         launcher_cards.append(
-            ("Knowledge Library & Map", "Browse all company documents, view the visual relationship map, or run quality checks.", "Company Library & Map", "Open Library →", None)
+            ("Knowledge Map & Quality", "View the visual connection map across teams and run 10 automated accuracy checks.", "Knowledge Map & Quality", "Open Map & Quality →", None)
         )
 
     for row_start in range(0, len(launcher_cards), 3):
@@ -1112,14 +1131,22 @@ if active_page == "Home":
 # PAGE 2: ASK ECHO (Q&A)
 # ===========================================================================
 elif active_page == "Ask Echo":
-    st.markdown(
-        f"<div class='echo-card' style='padding:14px 18px;'>"
-        f"<strong>Ask Echo — Verified Answers for {_esc(st.session_state.ws_org_name)}</strong>"
-        f"<div style='font-size:12.5px;color:{T['text_muted']};margin-top:3px;'>"
-        f"Every answer cites its source document and date. If your documents don't cover a question, Echo tells you clearly instead of guessing."
-        f"</div></div>",
-        unsafe_allow_html=True,
-    )
+    ask_hdr_l, ask_hdr_r = st.columns([9.5, 2.5])
+    with ask_hdr_l:
+        st.markdown(
+            f"<div class='echo-card' style='padding:14px 18px;margin-bottom:8px;'>"
+            f"<strong>Ask Echo — Verified Answers for {_esc(st.session_state.ws_org_name)}</strong>"
+            f"<div style='font-size:12.5px;color:{T['text_muted']};margin-top:3px;'>"
+            f"Every answer cites its source document and date. Follow-up questions remember recent context, and Echo refuses to guess if facts aren't verified."
+            f"</div></div>",
+            unsafe_allow_html=True,
+        )
+    with ask_hdr_r:
+        if st.session_state.chat_history:
+            st.write("")
+            if st.button("Clear Chat", width="stretch", key="ask_clear_btn"):
+                st.session_state.chat_history = []
+                st.rerun()
 
     p1, p2, p3 = st.columns(3)
     preset_question: str | None = None
@@ -1130,10 +1157,37 @@ elif active_page == "Ask Echo":
         if st.button(sample_questions[1], width="stretch", key="ask_p2"):
             preset_question = sample_questions[1]
     with p3:
-        if st.button(sample_questions[2], width="stretch", key="ask_p3"):
+        if st.button(
+            "Guardrail Test: Ask Unverified Fact",
+            width="stretch",
+            key="ask_p3",
+            help=f"Tests Echo's anti-hallucination guardrail with: '{sample_questions[2]}'",
+        ):
             preset_question = sample_questions[2]
 
-    if not st.session_state.chat_history and not st.session_state.pending_home_question:
+    pending_q = st.session_state.pending_home_question
+    st.session_state.pending_home_question = None
+    typed_question = st.chat_input(f"Ask a question about {st.session_state.ws_org_name}'s documents...")
+    active_question = pending_q or preset_question or typed_question
+
+    if active_question:
+        try:
+            with st.spinner("Searching company documents and verifying sources..."):
+                ans_payload = echo_engine.ask_echo(
+                    active_question,
+                    role=role_filter,
+                    workspace_config=workspace_config,
+                    history=st.session_state.chat_history[-4:],
+                )
+            st.session_state.chat_history.append(ans_payload)
+            st.rerun()
+        except Exception as exc:
+            st.error(
+                f"Echo couldn't complete that request right now: {exc}. "
+                "Please check your API key in Settings or try again."
+            )
+
+    if not st.session_state.chat_history:
         st.markdown(
             "<div class='echo-empty' style='margin-top:14px;'>"
             "<div style='font-size:15.5px;font-weight:700;margin-bottom:6px;'>Type a question below or pick an example above</div>"
@@ -1141,52 +1195,23 @@ elif active_page == "Ask Echo":
             "</div>",
             unsafe_allow_html=True,
         )
-
-    for entry in st.session_state.chat_history:
-        with st.chat_message("user"):
-            st.markdown(entry["question"])
-        with st.chat_message("assistant"):
-            if entry.get("refused"):
-                st.warning(entry["answer"])
-            else:
-                st.markdown(entry["answer"])
-                sources = entry.get("sources") or []
-                if sources:
-                    with st.expander(f"Sources Used ({len(sources)} document{'s' if len(sources) > 1 else ''})"):
-                        for src in sources:
-                            st.markdown(
-                                f"- **{src['title']}** ({src['date']}) · {src['project']} · *{_friendly_status(src['lifecycle_status'])}*\n"
-                                f"  {src['summary']}"
-                            )
-
-    typed_question = st.chat_input(f"Ask a question about {st.session_state.ws_org_name}'s documents...")
-    pending_q = st.session_state.pending_home_question
-    st.session_state.pending_home_question = None
-    active_question = pending_q or preset_question or typed_question
-
-    if active_question:
-        with st.chat_message("user"):
-            st.markdown(active_question)
-        with st.chat_message("assistant"):
-            with st.spinner("Checking verified company documents..."):
-                ans_payload = echo_engine.ask_echo(
-                    active_question,
-                    role=role_filter,
-                    workspace_config=workspace_config,
-                )
-            if ans_payload.get("refused"):
-                st.warning(ans_payload["answer"])
-            else:
-                st.markdown(ans_payload["answer"])
-                sources = ans_payload.get("sources") or []
-                if sources:
-                    with st.expander(f"Sources Used ({len(sources)} document{'s' if len(sources) > 1 else ''})"):
-                        for src in sources:
-                            st.markdown(
-                                f"- **{src['title']}** ({src['date']}) · {src['project']} · *{_friendly_status(src['lifecycle_status'])}*\n"
-                                f"  {src['summary']}"
-                            )
-        st.session_state.chat_history.append(ans_payload)
+    else:
+        for entry in st.session_state.chat_history:
+            with st.chat_message("user"):
+                st.markdown(entry["question"])
+            with st.chat_message("assistant"):
+                if entry.get("refused"):
+                    st.warning(f"{entry['answer']}  \n*(Guardrail active: no verified organizational record covers this question.)*")
+                else:
+                    st.markdown(entry["answer"])
+                    sources = entry.get("sources") or []
+                    if sources:
+                        with st.expander(f"Sources Used ({len(sources)} document{'s' if len(sources) > 1 else ''})"):
+                            for src in sources:
+                                st.markdown(
+                                    f"- **{src['title']}** ({src['date']}) · {src['project']} · *{_friendly_status(src['lifecycle_status'])}*\n"
+                                    f"  {src['summary']}"
+                                )
 
 
 # ===========================================================================
@@ -1554,9 +1579,197 @@ elif active_page == "Team Briefs":
 
 
 # ===========================================================================
-# PAGE 6: COMPANY LIBRARY & MAP
+# PAGE 6: DOCUMENT LIBRARY (Dedicated Smart Concept + Keyword Search & Reader)
 # ===========================================================================
-elif active_page == "Company Library & Map":
+elif active_page == "Document Library":
+    st.markdown(
+        f"<div class='echo-card' style='padding:14px 18px;'>"
+        f"<strong>Document Library — Browse & Smart Search</strong>"
+        f"<div style='font-size:12.5px;color:{T['text_muted']};margin-top:3px;'>"
+        f"Search by exact keywords OR describe a related topic (like <em>\"website slowdown\"</em>, <em>\"weekend releases\"</em>, or <em>\"card security\"</em>) to find relevant documents and read them in full."
+        f"</div></div>",
+        unsafe_allow_html=True,
+    )
+
+    s_c1, s_c2, s_c3 = st.columns([7, 2.8, 2.2], gap="small")
+    with s_c1:
+        lib_query = st.text_input(
+            "Search documents or related topics",
+            placeholder="Search keyword or describe a topic (e.g. 'slow checkout', 'Friday rules', 'encryption')...",
+            label_visibility="collapsed",
+            key="lib_query_input",
+        )
+    with s_c2:
+        smart_mode = st.toggle(
+            "Related Concepts (AI)",
+            value=True,
+            key="lib_smart_toggle",
+            help="When enabled, Echo also finds documents conceptually related to your search even if exact words differ.",
+        )
+    with s_c3:
+        search_clicked = st.button("Search Library", type="primary", width="stretch", key="lib_search_btn")
+
+    f_c1, f_c2, f_c3 = st.columns(3, gap="small")
+    with f_c1:
+        proj_opts = ["All", *projects]
+        lib_proj = st.selectbox(f"Filter by {unit_label}", options=proj_opts, key="lib_proj_filter")
+    with f_c2:
+        all_types = sorted({m.get("doc_type") or "Document" for m in memories})
+        lib_type = st.selectbox("Filter by Document Type", options=["All", *all_types], key="lib_type_filter")
+    with f_c3:
+        status_map = {
+            "All Documents": "ALL",
+            "Current & Active": "ACTIVE",
+            "Replaced by Newer": "SUPERSEDED",
+            "Conflict Found": "CONFLICTING",
+        }
+        lib_status_lbl = st.selectbox("Filter by Status", options=list(status_map.keys()), key="lib_status_filter")
+    lib_status = status_map[lib_status_lbl]
+
+    cache_key = (
+        lib_query.strip(),
+        role_filter,
+        lib_proj,
+        lib_status,
+        lib_type,
+        smart_mode,
+        len(memories),
+    )
+    if search_clicked or st.session_state.lib_search_cache_key != cache_key:
+        if lib_query.strip() and smart_mode:
+            with st.spinner("Searching documents by keywords and related concepts..."):
+                search_res = echo_engine.search_memories(
+                    lib_query,
+                    role=role_filter,
+                    project=lib_proj,
+                    status=lib_status,
+                    doc_type=lib_type,
+                    smart_expand=True,
+                    workspace_config=workspace_config,
+                )
+        else:
+            search_res = echo_engine.search_memories(
+                lib_query,
+                role=role_filter,
+                project=lib_proj,
+                status=lib_status,
+                doc_type=lib_type,
+                smart_expand=False,
+                workspace_config=workspace_config,
+            )
+        st.session_state.lib_search_cache_key = cache_key
+        st.session_state.lib_search_cache_val = search_res
+
+    search_res = st.session_state.lib_search_cache_val or {"results": [], "total_searched": 0}
+    results = search_res.get("results") or []
+
+    st.caption(
+        f"Showing **{len(results)}** of **{search_res.get('total_searched', 0)}** documents"
+        + (f" matching **\"{lib_query.strip()}\"**" if lib_query.strip() else "")
+    )
+
+    if not results:
+        st.markdown(
+            "<div class='echo-empty'>"
+            "<div style='font-size:15.5px;font-weight:700;margin-bottom:6px;'>No matching documents found</div>"
+            "Try turning on <strong>Related Concepts (AI)</strong>, clearing filters, or using broader search terms."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        valid_result_ids = [r["memory"]["id"] for r in results]
+        if st.session_state.lib_selected_id not in valid_result_ids:
+            st.session_state.lib_selected_id = valid_result_ids[0]
+
+        list_col, reader_col = st.columns([5.5, 6.5], gap="large")
+
+        with list_col:
+            st.markdown("##### Matching Documents")
+            for idx_r, item in enumerate(results):
+                m = item["memory"]
+                is_selected = m["id"] == st.session_state.lib_selected_id
+                st_lbl = _friendly_status(m.get("lifecycle_status", "ACTIVE"))
+                m_type = item.get("match_type", "")
+                m_reason = item.get("match_reason", "")
+                border_css = f"2px solid {A['primary']}" if is_selected else f"1px solid {T['border']}"
+
+                st.markdown(
+                    f"""
+                    <div class="echo-card" style="padding:14px 16px;margin-bottom:8px;border:{border_css};">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span style="font-size:11.5px;font-weight:700;color:{A['primary']};">{_esc(m['project'])} · {_esc(m.get('doc_type'))}</span>
+                            <span style="font-size:11px;color:{T['text_soft']};">{_esc(m['date'])} · {_esc(st_lbl)}</span>
+                        </div>
+                        <div style="font-size:14.5px;font-weight:700;color:{T['text_main']};margin-top:4px;">{_esc(m['title'])}</div>
+                        <div style="font-size:12px;color:{T['text_muted']};margin-top:5px;line-height:1.45;">{_esc((m.get('summary') or '')[:140])}...</div>
+                        {f"<div style='font-size:11.5px;color:{T['text_soft']};margin-top:6px;'><strong>{_esc(m_type)}:</strong> {_esc(m_reason)}</div>" if lib_query.strip() else ""}
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if st.button(
+                    "Reading Now ✓" if is_selected else "Read Full Document →",
+                    key=f"lib_open_{m['id']}_{idx_r}",
+                    type="primary" if is_selected else "secondary",
+                    width="stretch",
+                ):
+                    st.session_state.lib_selected_id = m["id"]
+                    st.rerun()
+
+        with reader_col:
+            selected_mem = next((r["memory"] for r in results if r["memory"]["id"] == st.session_state.lib_selected_id), results[0]["memory"])
+            st_lbl = _friendly_status(selected_mem.get("lifecycle_status", "ACTIVE"))
+            st.markdown("##### Document Reader")
+            st.markdown(
+                f"""
+                <div class="echo-card" style="padding:18px 20px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                        <span class="echo-chip echo-chip-accent">{_esc(selected_mem['project'])}</span>
+                        <span class="echo-chip">{_esc(st_lbl)}</span>
+                    </div>
+                    <h3 style="margin:10px 0 4px 0;font-size:19px;color:{T['text_main']};">{_esc(selected_mem['title'])}</h3>
+                    <div style="font-size:12.5px;color:{T['text_soft']};margin-bottom:12px;">
+                        Date: <strong>{_esc(selected_mem['date'])}</strong> · Author: <strong>{_esc(selected_mem.get('author'))}</strong> · Type: <strong>{_esc(selected_mem.get('doc_type'))}</strong>
+                    </div>
+                    <div style="font-size:13.5px;color:{T['text_muted']};line-height:1.6;">{_esc(selected_mem.get('summary', ''))}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            if svc.get("ask_echo", True):
+                if st.button("Ask Echo Questions About This Document →", width="stretch", key="lib_ask_about"):
+                    st.session_state.pending_home_question = f"Summarize the key rules, decisions, and risks in '{selected_mem['title']}'."
+                    st.session_state.nav_page = "Ask Echo"
+                    st.rerun()
+
+            if selected_mem.get("superseded_by"):
+                st.warning(f"This document was replaced by newer record `{selected_mem['superseded_by']}`.")
+            if selected_mem.get("conflicts_with"):
+                for cw in selected_mem["conflicts_with"]:
+                    st.error(f"Conflicts with **{cw['title']}**: {cw['reason']}")
+
+            if selected_mem.get("key_decisions"):
+                st.markdown("**Key Decisions & Policies**")
+                for kd in selected_mem["key_decisions"]:
+                    st.markdown(f"- {kd}")
+
+            if selected_mem.get("lessons_learned"):
+                st.markdown("**Lessons Learned**")
+                for ll in selected_mem["lessons_learned"]:
+                    st.markdown(f"- {ll}")
+
+            st.markdown("**Full Document Text**")
+            st.markdown(
+                f"<div class='echo-card' style='background:{T['bg_card_alt']};max-height:440px;overflow-y:auto;font-size:13.5px;line-height:1.6;white-space:pre-wrap;'>{_esc(selected_mem.get('raw_text') or '')}</div>",
+                unsafe_allow_html=True,
+            )
+
+
+# ===========================================================================
+# PAGE 7: KNOWLEDGE MAP & QUALITY
+# ===========================================================================
+elif active_page == "Knowledge Map & Quality":
     if svc.get("knowledge_map", True):
         st.markdown("#### Visual Knowledge Map")
         st.caption(f"See how documents connect across {unit_label.lower()}s, including replaced policies and active conflicts.")
@@ -1673,83 +1886,30 @@ elif active_page == "Company Library & Map":
         components.html(mermaid_html, height=510, scrolling=True)
         st.divider()
 
-    show_eval = svc.get("quality_benchmark", True)
-    if show_eval:
-        col_tl, col_ev = st.columns([6, 6], gap="large")
-    else:
-        col_tl = st.container()
-        col_ev = None
+    if svc.get("quality_benchmark", True):
+        st.markdown("#### Verification & Quality Check")
+        st.caption("10 automated checks confirming accurate citations, conflict alerts, and safe refusal when facts are missing.")
+        if st.button("Run Quality Check (10 Tests)", type="primary"):
+            with st.spinner("Running 10 accuracy checks..."):
+                eval_data = echo_engine.run_evaluation()
+                st.success(f"Quality Check Passed: {eval_data['passed']}/{eval_data['total']} ({eval_data['overall_score']}%)")
 
-    with col_tl:
-        st.markdown("#### Document Library")
-        f_col1, f_col2 = st.columns(2)
-        with f_col1:
-            search_q = st.text_input("Search documents", placeholder="Keyword, team, or author...")
-        with f_col2:
-            status_map = {
-                "All Documents": "ALL",
-                "Current & Active": "ACTIVE",
-                "Replaced by Newer": "SUPERSEDED",
-                "Conflict Found": "CONFLICTING",
-            }
-            status_choice = st.selectbox("Filter by Status", options=list(status_map.keys()))
-        status_pick = status_map[status_choice]
+        if eval_data:
+            ec1, ec2, ec3 = st.columns(3)
+            ec1.metric("Overall Accuracy", f"{eval_data.get('overall_score')}%")
+            ec2.metric("Pass Rate", f"{eval_data.get('pass_rate')}%")
+            ec3.metric("Tests Passed", f"{eval_data.get('passed')} / {eval_data.get('total')}")
 
-        filtered_tl = []
-        q_low = search_q.strip().lower()
-        for m in memories:
-            if status_pick != "ALL" and m.get("lifecycle_status") != status_pick:
-                continue
-            if q_low:
-                blob = f"{m.get('title','')} {m.get('summary','')} {m.get('project','')} {m.get('author','')}".lower()
-                if q_low not in blob:
-                    continue
-            filtered_tl.append(m)
-
-        if not filtered_tl:
-            st.caption("No documents match your search or filter.")
-        for m in filtered_tl:
-            st_lbl = _friendly_status(m.get("lifecycle_status", "ACTIVE"))
-            with st.expander(f"{m['title']}  ·  {m['date']}  ({st_lbl})"):
-                st.caption(f"{unit_label}: **{m['project']}** · Author: **{m.get('author')}** · Type: **{m.get('doc_type')}**")
-                st.write(m.get("summary", ""))
-                if m.get("key_decisions"):
-                    st.markdown("**Key Takeaways:**")
-                    for kd in m["key_decisions"]:
-                        st.markdown(f"- {kd}")
-                if m.get("superseded_by"):
-                    st.warning(f"Replaced by newer document (`{m['superseded_by']}`)")
-                if m.get("conflicts_with"):
-                    for cw in m["conflicts_with"]:
-                        st.error(f"Conflicts with **{cw['title']}**: {cw['reason']}")
-                if st.toggle("Show full original document", key=f"raw_{m['id']}"):
-                    st.markdown((m.get("raw_text") or "")[:3000])
-
-    if col_ev is not None:
-        with col_ev:
-            st.markdown("#### Verification & Quality Check")
-            st.caption("10 automated checks confirming accurate citations, conflict alerts, and safe refusal when facts are missing.")
-            if st.button("Run Quality Check (10 Tests)", type="primary"):
-                with st.spinner("Running 10 accuracy checks..."):
-                    eval_data = echo_engine.run_evaluation()
-                    st.success(f"Quality Check Passed: {eval_data['passed']}/{eval_data['total']} ({eval_data['overall_score']}%)")
-
-            if eval_data:
-                ec1, ec2, ec3 = st.columns(3)
-                ec1.metric("Overall Accuracy", f"{eval_data.get('overall_score')}%")
-                ec2.metric("Pass Rate", f"{eval_data.get('pass_rate')}%")
-                ec3.metric("Tests Passed", f"{eval_data.get('passed')} / {eval_data.get('total')}")
-
-                rows = [
-                    {
-                        "Test": c["name"],
-                        "Area": c["category"],
-                        "Status": "PASS" if c["passed"] else "FAIL",
-                        "Score": f"{c['score']}%",
-                        "Summary": c["details"],
-                    }
-                    for c in eval_data.get("cases", [])
-                ]
-                st.dataframe(rows, width="stretch", hide_index=True)
-            else:
-                st.info("Click **Run Quality Check (10 Tests)** to generate accuracy metrics.")
+            rows = [
+                {
+                    "Test": c["name"],
+                    "Area": c["category"],
+                    "Status": "PASS" if c["passed"] else "FAIL",
+                    "Score": f"{c['score']}%",
+                    "Summary": c["details"],
+                }
+                for c in eval_data.get("cases", [])
+            ]
+            st.dataframe(rows, width="stretch", hide_index=True)
+        else:
+            st.info("Click **Run Quality Check (10 Tests)** to generate accuracy metrics.")
